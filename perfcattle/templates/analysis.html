@@ -1291,6 +1291,19 @@
             <div id="chart-gpu-stats"></div>
         </div>
     </div>
+    <div class="card gpu-counters-card mt-3" id="gpu-counters-card" style="display: none;">
+        <div class="card-header">
+            <div class='card-title'>{% if lan == 'cn' %} GPU 计数器（Snapdragon Profiler） {% else %} GPU Counters (Snapdragon Profiler) {% endif %}</div>
+            <div class="card-actions btn-actions">
+                <span class="text-muted" id="gpu-counters-summary"></span>
+            </div>
+        </div>
+        <div class="card-body">
+            <div id="chart-gpu-counters"></div>
+            <div id="chart-gpu-cache-counters" class="mt-3"></div>
+            <div id="chart-gpu-mem-counters" class="mt-3"></div>
+        </div>
+    </div>
     <div class="card unity-stats-card mt-3" id="unity-stats-card" style="display: none;">
         <div class="card-header">
             <div class='card-title'>{% if lan == 'cn' %} Unity 引擎指标 {% else %} Unity Engine Metrics {% endif %}</div>
@@ -2098,6 +2111,30 @@
         );
         gpu_stats_chart.render();
         window.chartInstances.gpu_stats = gpu_stats_chart;
+        var percentOptions = options('line');
+        percentOptions.yaxis = { min: 0, max: 100, title: { text: '%' } };
+        var countersChart = new ApexCharts(
+            document.querySelector("#chart-gpu-counters"), percentOptions
+        );
+        countersChart.render();
+        window.chartInstances.gpu_counters = countersChart;
+        var cacheOptions = options('line');
+        cacheOptions.yaxis = { min: 0, max: 100, title: { text: '%' } };
+        var cacheChart = new ApexCharts(
+            document.querySelector("#chart-gpu-cache-counters"), cacheOptions
+        );
+        cacheChart.render();
+        window.chartInstances.gpu_cache_counters = cacheChart;
+        var memoryOptions = options('line');
+        memoryOptions.yaxis = [
+            { seriesName: ['Read Total (MB/s)', 'Write Total (MB/s)', 'SP Memory Read (MB/s)', 'Texture Memory Read (MB/s)', 'Vertex Memory Read (MB/s)'], min: 0, title: { text: 'MB/s' } },
+            { seriesName: ['Avg Bytes/Fragment', 'Avg Bytes/Vertex'], opposite: true, min: 0, title: { text: 'Bytes' } }
+        ];
+        var memoryChart = new ApexCharts(
+            document.querySelector("#chart-gpu-mem-counters"), memoryOptions
+        );
+        memoryChart.render();
+        window.chartInstances.gpu_mem_counters = memoryChart;
         $.ajax({
             url: '/apm/log',
             type: "GET",
@@ -2113,6 +2150,7 @@
                 var charts = data['charts'] || {};
                 var avg = data['avg'] || {};
                 var show = function (key) { return avg[key] !== undefined ? avg[key] : '-' };
+                var showPct = function (key) { return avg[key] !== undefined ? avg[key] + '%' : '-' };
                 var series = [{
                     name: 'Clock (MHz)',
                     data: charts['gpu_clock'] || []
@@ -2129,13 +2167,110 @@
                     name: 'Write (MB/frame)',
                     data: charts['gpu_bw_write_frame'] || []
                 }];
-                if(!updateChartSeries(gpu_stats_chart, '.gpu-stats-card', series)){
-                    return
-                }
+                updateChartSeries(gpu_stats_chart, '.gpu-stats-card', series);
                 $('#gpu-stats-summary').text(
                     'Temp: ' + show('gpu_temp')
                     + ' | Read: ' + show('gpu_bw_read_frame')
                     + ' | Write: ' + show('gpu_bw_write_frame') + ' MB/frame'
+                );
+                var countersSeries = [{
+                    name: 'GPU Utilization (%)',
+                    data: charts['gpu_util_pct'] || []
+                }, {
+                    name: 'Bus Busy (%)',
+                    data: charts['gpu_bus_busy_pct'] || []
+                }, {
+                    name: 'Shaders Busy (%)',
+                    data: charts['shaders_busy_pct'] || []
+                }, {
+                    name: 'Shaders Stalled (%)',
+                    data: charts['shaders_stalled_pct'] || []
+                }, {
+                    name: 'Stalled on System Memory (%)',
+                    data: charts['stalled_on_system_memory_pct'] || []
+                }, {
+                    name: 'Shader ALU Capacity (%)',
+                    data: charts['shader_alu_capacity_pct'] || []
+                }, {
+                    name: 'Time Compute (%)',
+                    data: charts['time_compute_pct'] || []
+                }, {
+                    name: 'Wave Occupancy (%)',
+                    data: charts['wave_context_occupancy_pct'] || []
+                }, {
+                    name: 'Kernel Load Cycles (%)',
+                    data: charts['kernel_load_cycles_pct'] || []
+                }, {
+                    name: 'Load-Store Utilization (%)',
+                    data: charts['load_store_utilization_pct'] || []
+                }, {
+                    name: 'Time ALUs Working (%)',
+                    data: charts['time_alus_working_pct'] || []
+                }, {
+                    name: 'Texture Pipes Busy (%)',
+                    data: charts['texture_pipes_busy_pct'] || []
+                }];
+                var cacheSeries = [{
+                    name: 'Image Read L2 Hit (%)',
+                    data: charts['image_read_l2_hit_pct'] || []
+                }, {
+                    name: 'L1 Hit (%)',
+                    data: charts['l1_hit_pct'] || []
+                }, {
+                    name: 'Texture L2 Miss (%)',
+                    data: charts['texture_l2_miss_pct'] || []
+                }, {
+                    name: 'Texture L1 Miss (%)',
+                    data: charts['texture_l1_miss_pct'] || []
+                }, {
+                    name: 'Texture Fetch Stall (%)',
+                    data: charts['texture_fetch_stall_pct'] || []
+                }, {
+                    name: 'Vertex Fetch Stall (%)',
+                    data: charts['vertex_fetch_stall_pct'] || []
+                }, {
+                    name: 'Instruction Cache Miss (%)',
+                    data: charts['instruction_cache_miss_pct'] || []
+                }];
+                var memorySeries = [{
+                    name: 'Read Total (MB/s)',
+                    data: charts['gpu_bw_read'] || []
+                }, {
+                    name: 'Write Total (MB/s)',
+                    data: charts['gpu_bw_write'] || []
+                }, {
+                    name: 'SP Memory Read (MB/s)',
+                    data: charts['sp_mem_read_mbps'] || []
+                }, {
+                    name: 'Texture Memory Read (MB/s)',
+                    data: charts['texture_mem_read_mbps'] || []
+                }, {
+                    name: 'Vertex Memory Read (MB/s)',
+                    data: charts['vertex_mem_read_mbps'] || []
+                }, {
+                    name: 'Avg Bytes/Fragment',
+                    data: charts['avg_bytes_per_fragment'] || []
+                }, {
+                    name: 'Avg Bytes/Vertex',
+                    data: charts['avg_bytes_per_vertex'] || []
+                }];
+                var hasCounters = hasChartData(countersSeries);
+                var hasCache = hasChartData(cacheSeries);
+                var hasMemory = hasChartData(memorySeries);
+                $('.gpu-counters-card').toggle(hasCounters || hasCache || hasMemory);
+                if (hasCounters) countersChart.updateSeries(countersSeries);
+                else countersChart.updateSeries([]);
+                if (hasCache) cacheChart.updateSeries(cacheSeries);
+                else cacheChart.updateSeries([]);
+                if (hasMemory) memoryChart.updateSeries(memorySeries);
+                else memoryChart.updateSeries([]);
+                $('#gpu-counters-summary').text(
+                    'GPU: ' + showPct('gpu_util_pct')
+                    + ' | Bus: ' + showPct('gpu_bus_busy_pct')
+                    + ' | Freq: ' + show('gpu_freq_mhz') + ' MHz'
+                    + ' | SP Read: ' + show('sp_mem_read_mbps') + ' MB/s'
+                    + ' | Tex Read: ' + show('texture_mem_read_mbps') + ' MB/s'
+                    + ' | Vertex Read: ' + show('vertex_mem_read_mbps') + ' MB/s'
                 );
             }
         });

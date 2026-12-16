@@ -443,6 +443,9 @@ PerfCattle - Application Performance Monitoring
         {% endif %}
         <div id="gpu" class="mb-3 gpu" style="min-width:400px;height:300px"></div>
         <div id="gpu_stats" class="gpu_stats mb-3" style="min-width:400px;height:300px"></div>
+        <div id="gpu_counters" class="gpu_counters mb-3" style="min-width:400px;height:300px;display: none;"></div>
+        <div id="gpu_cache_counters" class="gpu_cache_counters mb-3" style="min-width:400px;height:300px;display: none;"></div>
+        <div id="gpu_mem_counters" class="gpu_mem_counters mb-3" style="min-width:400px;height:300px;display: none;"></div>
         <div id="disk" class="disk mb-3" style="min-width:400px;height:300px;display: none;"></div>
     </div>
 </div>
@@ -1724,6 +1727,35 @@ PerfCattle - Application Performance Monitoring
                             series[2].addPoint([x, mem === undefined ? null : mem], false, true);
                             series[3].addPoint([x, readPerFrame], false, true);
                             series[4].addPoint([x, writePerFrame], true, true);
+                            var pick = function (key) { return d[key] === undefined ? null : d[key]; };
+                            var addCounterPoints = function (chart, values) {
+                                if (!chart || !chart.series) { return; }
+                                var s = chart.series;
+                                for (var i = 0; i < values.length && i < s.length; i += 1) {
+                                    s[i].addPoint([x, values[i]], false, true);
+                                }
+                                chart.redraw();
+                            };
+                            addCounterPoints(gpu_counters_chart, [
+                                pick('gpu_util_pct'), pick('gpu_bus_busy_pct'),
+                                pick('shaders_busy_pct'), pick('shaders_stalled_pct'),
+                                pick('stalled_on_system_memory_pct'), pick('shader_alu_capacity_pct'),
+                                pick('time_compute_pct'), pick('wave_context_occupancy_pct'),
+                                pick('kernel_load_cycles_pct'), pick('load_store_utilization_pct'),
+                                pick('time_alus_working_pct'), pick('texture_pipes_busy_pct')
+                            ]);
+                            addCounterPoints(gpu_cache_counters_chart, [
+                                pick('image_read_l2_hit_pct'), pick('l1_hit_pct'),
+                                pick('texture_l2_miss_pct'), pick('texture_l1_miss_pct'),
+                                pick('texture_fetch_stall_pct'), pick('vertex_fetch_stall_pct'),
+                                pick('instruction_cache_miss_pct')
+                            ]);
+                            addCounterPoints(gpu_mem_counters_chart, [
+                                pick('gpu_bw_read'), pick('gpu_bw_write'),
+                                pick('sp_mem_read_mbps'), pick('texture_mem_read_mbps'),
+                                pick('vertex_mem_read_mbps'), pick('avg_bytes_per_fragment'),
+                                pick('avg_bytes_per_vertex')
+                            ]);
                             scheduleMetric('gpu_stats', function(){ getGpuStats(pkgname, device); }, 2000);
                         }catch (e) {}
                     }else{
@@ -2470,6 +2502,53 @@ PerfCattle - Application Performance Monitoring
         }())
     }];
 
+    function gpuCounterSeries(name, color, yAxis) {
+        var data = [], time = (new Date()).getTime(), i;
+        for (i = -999; i <= 0; i += 1) { data.push([time + i * 1000, null]); }
+        return {
+            name: name,
+            color: color,
+            yAxis: yAxis || 0,
+            pointInterval: 120 * 1000,
+            data: data
+        };
+    }
+
+    var seriesGpuCounters = [
+        gpuCounterSeries('GPU Utilization (%)', '#4DADF7', 0),
+        gpuCounterSeries('Bus Busy (%)', '#FFB020', 0),
+        gpuCounterSeries('Shaders Busy (%)', '#2FB344', 0),
+        gpuCounterSeries('Shaders Stalled (%)', '#D63939', 0),
+        gpuCounterSeries('Stalled on System Memory (%)', '#8B5CF6', 0),
+        gpuCounterSeries('Shader ALU Capacity (%)', '#F76707', 0),
+        gpuCounterSeries('Time Compute (%)', '#0CA678', 0),
+        gpuCounterSeries('Wave Occupancy (%)', '#E64980', 0),
+        gpuCounterSeries('Kernel Load Cycles (%)', '#7950F2', 0),
+        gpuCounterSeries('Load-Store Utilization (%)', '#F59F00', 0),
+        gpuCounterSeries('Time ALUs Working (%)', '#15AABF', 0),
+        gpuCounterSeries('Texture Pipes Busy (%)', '#5C7CFA', 0)
+    ];
+
+    var seriesGpuCacheCounters = [
+        gpuCounterSeries('Image Read L2 Hit (%)', '#2FB344', 0),
+        gpuCounterSeries('L1 Hit (%)', '#4DADF7', 0),
+        gpuCounterSeries('Texture L2 Miss (%)', '#D63939', 0),
+        gpuCounterSeries('Texture L1 Miss (%)', '#FFB020', 0),
+        gpuCounterSeries('Texture Fetch Stall (%)', '#8B5CF6', 0),
+        gpuCounterSeries('Vertex Fetch Stall (%)', '#E64980', 0),
+        gpuCounterSeries('Instruction Cache Miss (%)', '#0CA678', 0)
+    ];
+
+    var seriesGpuMemCounters = [
+        gpuCounterSeries('Read Total (MB/s)', '#4DADF7', 0),
+        gpuCounterSeries('Write Total (MB/s)', '#D63939', 0),
+        gpuCounterSeries('SP Memory Read (MB/s)', '#2FB344', 0),
+        gpuCounterSeries('Texture Memory Read (MB/s)', '#FFB020', 0),
+        gpuCounterSeries('Vertex Memory Read (MB/s)', '#8B5CF6', 0),
+        gpuCounterSeries('Avg Bytes/Fragment', '#0CA678', 1),
+        gpuCounterSeries('Avg Bytes/Vertex', '#E64980', 1)
+    ];
+
     function unitySeriesPoints(){
         var data = [], now = new Date().getTime(), i;
         for (i = -999; i <= 0; i += 1) {
@@ -3110,6 +3189,24 @@ PerfCattle - Application Performance Monitoring
                     { opposite: true, min: 0, title: { text: 'MB/frame' } }
                 ];
                 break;
+            case 'gpu_counters':
+                seriesFinal = seriesGpuCounters;
+                legend = true;
+                yAxis = { opposite: false, min: 0, max: 100, title: { text: '%' } };
+                break;
+            case 'gpu_cache_counters':
+                seriesFinal = seriesGpuCacheCounters;
+                legend = true;
+                yAxis = { opposite: false, min: 0, max: 100, title: { text: '%' } };
+                break;
+            case 'gpu_mem_counters':
+                seriesFinal = seriesGpuMemCounters;
+                legend = true;
+                yAxis = [
+                    { opposite: false, min: 0, title: { text: 'MB/s' } },
+                    { opposite: true, min: 0, title: { text: 'Bytes' } }
+                ];
+                break;
             case 'mem_android':
                 seriesFinal = seriesMem;
                 legend = true;
@@ -3317,6 +3414,9 @@ PerfCattle - Application Performance Monitoring
     var battery_chart = batteryInitialize();
     var gpu_chart = gpuInitialize()
     var gpu_stats_chart = gpuStatsInitialize();
+    var gpu_counters_chart = null;
+    var gpu_cache_counters_chart = null;
+    var gpu_mem_counters_chart = null;
     var disk_chart = diskInitialize()
     var thermal_chart = thermalInitialize()
     var energy_chart = energyInitialize()
@@ -3376,6 +3476,24 @@ PerfCattle - Application Performance Monitoring
                 yAxis = [
                     Object.assign({}, yAxis, { title: { text: 'MHz / MB' } }),
                     { opposite: true, min: 0, title: { text: 'MB/frame' } }
+                ];
+                legend = true;
+                break;
+            case 'gpu_counters':
+                seriesFinal = seriesGpuCounters;
+                yAxis = { opposite: false, min: 0, max: 100, title: { text: '%' } };
+                legend = true;
+                break;
+            case 'gpu_cache_counters':
+                seriesFinal = seriesGpuCacheCounters;
+                yAxis = { opposite: false, min: 0, max: 100, title: { text: '%' } };
+                legend = true;
+                break;
+            case 'gpu_mem_counters':
+                seriesFinal = seriesGpuMemCounters;
+                yAxis = [
+                    { opposite: false, min: 0, title: { text: 'MB/s' } },
+                    { opposite: true, min: 0, title: { text: 'Bytes' } }
                 ];
                 legend = true;
                 break;
@@ -3483,6 +3601,24 @@ PerfCattle - Application Performance Monitoring
         var gpu_stats_checkbox = $('#gpu_stats_checkbox').is(':checked');
         if(gpu_stats_checkbox){
             $('#gpu_stats').show();
+            $('#gpu_counters').show();
+            $('#gpu_cache_counters').show();
+            $('#gpu_mem_counters').show();
+            gpu_counters_chart = collectPers(
+                device, pkgname, 'gpu_counters',
+                uiText('GPU 计数器 (%)', 'GPU Counters (%)'),
+                function(){}
+            );
+            gpu_cache_counters_chart = collectPers(
+                device, pkgname, 'gpu_cache_counters',
+                uiText('GPU 缓存 / 停顿 (%)', 'GPU Cache / Stalls (%)'),
+                function(){}
+            );
+            gpu_mem_counters_chart = collectPers(
+                device, pkgname, 'gpu_mem_counters',
+                uiText('GPU 内存计数器', 'GPU Memory Counters'),
+                function(){}
+            );
             gpuStatsInitialize();
             gpu_stats_chart = collectPers(
                 device, pkgname, 'gpu_stats',

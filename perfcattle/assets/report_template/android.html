@@ -699,6 +699,20 @@
                                 <div id="chart-gpu-stats"></div>
                             </div>
                         </div>
+                        <div class="card gpu-counters-card mb-3" id="gpu-counters-card" style="display: none;">
+                            <div class="card-header">
+                                <div class='card-title'>GPU Counters (Snapdragon Profiler)</div>
+                                <div class="card-actions btn-actions">
+                                    <span class="text-muted">GPU: {{ gpu_stats.get('gpu_util_pct', '-') }}% &nbsp; Bus: {{ gpu_stats.get('gpu_bus_busy_pct', '-') }}% &nbsp; Freq: {{ gpu_stats.get('gpu_freq_mhz', '-') }} MHz &nbsp; SP Read: {{ gpu_stats.get('sp_mem_read_mbps', '-') }} MB/s &nbsp; Tex Read: {{ gpu_stats.get('texture_mem_read_mbps', '-') }} MB/s &nbsp; Vertex Read: {{ gpu_stats.get('vertex_mem_read_mbps', '-') }} MB/s</span>
+                                    <a class="btn-action cursor-pointer" onclick="screenshot('gpu-counters-card','gpu_counters.png')">PNG</a>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <div id="chart-gpu-counters"></div>
+                                <div id="chart-gpu-cache-counters" class="mt-3"></div>
+                                <div id="chart-gpu-mem-counters" class="mt-3"></div>
+                            </div>
+                        </div>
                         <div class="card unity-stats-card mb-3" id="unity-stats-card" style="display: none;">
                             <div class="card-header">
                                 <div class='card-title'>Unity Engine: Frame / Draw Calls / Batches / GC &amp; Memory</div>
@@ -832,6 +846,7 @@
         initBatteryCharts()
         initGPUCharts()
         initGPUStatsCharts()
+        initGPUCountersCharts()
         initUnityStatsCharts()
         initUnityResourceCharts()
         initUnityCorrelationCharts()
@@ -973,6 +988,123 @@
             name: 'Write (MB/frame)',
             data: {{ gpu_stats_charts.get('gpu_bw_write_frame', []) }}
         }])
+    }
+
+    function initGPUCountersCharts(){
+        var percentOptions = options('line');
+        percentOptions.yaxis = { min: 0, max: 100, title: { text: '%' } };
+        var countersChart = new ApexCharts(
+            document.querySelector("#chart-gpu-counters"), percentOptions
+        );
+        countersChart.render();
+        var cacheOptions = options('line');
+        cacheOptions.yaxis = { min: 0, max: 100, title: { text: '%' } };
+        var cacheChart = new ApexCharts(
+            document.querySelector("#chart-gpu-cache-counters"), cacheOptions
+        );
+        cacheChart.render();
+        var memoryOptions = options('line');
+        memoryOptions.yaxis = [
+            { seriesName: ['Read Total (MB/s)', 'Write Total (MB/s)', 'SP Memory Read (MB/s)', 'Texture Memory Read (MB/s)', 'Vertex Memory Read (MB/s)'], min: 0, title: { text: 'MB/s' } },
+            { seriesName: ['Avg Bytes/Fragment', 'Avg Bytes/Vertex'], opposite: true, min: 0, title: { text: 'Bytes' } }
+        ];
+        var memoryChart = new ApexCharts(
+            document.querySelector("#chart-gpu-mem-counters"), memoryOptions
+        );
+        memoryChart.render();
+
+        var countersSeries = [{
+            name: 'GPU Utilization (%)',
+            data: {{ gpu_stats_charts.get('gpu_util_pct', []) }}
+        }, {
+            name: 'Bus Busy (%)',
+            data: {{ gpu_stats_charts.get('gpu_bus_busy_pct', []) }}
+        }, {
+            name: 'Shaders Busy (%)',
+            data: {{ gpu_stats_charts.get('shaders_busy_pct', []) }}
+        }, {
+            name: 'Shaders Stalled (%)',
+            data: {{ gpu_stats_charts.get('shaders_stalled_pct', []) }}
+        }, {
+            name: 'Stalled on System Memory (%)',
+            data: {{ gpu_stats_charts.get('stalled_on_system_memory_pct', []) }}
+        }, {
+            name: 'Shader ALU Capacity (%)',
+            data: {{ gpu_stats_charts.get('shader_alu_capacity_pct', []) }}
+        }, {
+            name: 'Time Compute (%)',
+            data: {{ gpu_stats_charts.get('time_compute_pct', []) }}
+        }, {
+            name: 'Wave Occupancy (%)',
+            data: {{ gpu_stats_charts.get('wave_context_occupancy_pct', []) }}
+        }, {
+            name: 'Kernel Load Cycles (%)',
+            data: {{ gpu_stats_charts.get('kernel_load_cycles_pct', []) }}
+        }, {
+            name: 'Load-Store Utilization (%)',
+            data: {{ gpu_stats_charts.get('load_store_utilization_pct', []) }}
+        }, {
+            name: 'Time ALUs Working (%)',
+            data: {{ gpu_stats_charts.get('time_alus_working_pct', []) }}
+        }, {
+            name: 'Texture Pipes Busy (%)',
+            data: {{ gpu_stats_charts.get('texture_pipes_busy_pct', []) }}
+        }];
+        var cacheSeries = [{
+            name: 'Image Read L2 Hit (%)',
+            data: {{ gpu_stats_charts.get('image_read_l2_hit_pct', []) }}
+        }, {
+            name: 'L1 Hit (%)',
+            data: {{ gpu_stats_charts.get('l1_hit_pct', []) }}
+        }, {
+            name: 'Texture L2 Miss (%)',
+            data: {{ gpu_stats_charts.get('texture_l2_miss_pct', []) }}
+        }, {
+            name: 'Texture L1 Miss (%)',
+            data: {{ gpu_stats_charts.get('texture_l1_miss_pct', []) }}
+        }, {
+            name: 'Texture Fetch Stall (%)',
+            data: {{ gpu_stats_charts.get('texture_fetch_stall_pct', []) }}
+        }, {
+            name: 'Vertex Fetch Stall (%)',
+            data: {{ gpu_stats_charts.get('vertex_fetch_stall_pct', []) }}
+        }, {
+            name: 'Instruction Cache Miss (%)',
+            data: {{ gpu_stats_charts.get('instruction_cache_miss_pct', []) }}
+        }];
+        var memorySeries = [{
+            name: 'Read Total (MB/s)',
+            data: {{ gpu_stats_charts.get('gpu_bw_read', []) }}
+        }, {
+            name: 'Write Total (MB/s)',
+            data: {{ gpu_stats_charts.get('gpu_bw_write', []) }}
+        }, {
+            name: 'SP Memory Read (MB/s)',
+            data: {{ gpu_stats_charts.get('sp_mem_read_mbps', []) }}
+        }, {
+            name: 'Texture Memory Read (MB/s)',
+            data: {{ gpu_stats_charts.get('texture_mem_read_mbps', []) }}
+        }, {
+            name: 'Vertex Memory Read (MB/s)',
+            data: {{ gpu_stats_charts.get('vertex_mem_read_mbps', []) }}
+        }, {
+            name: 'Avg Bytes/Fragment',
+            data: {{ gpu_stats_charts.get('avg_bytes_per_fragment', []) }}
+        }, {
+            name: 'Avg Bytes/Vertex',
+            data: {{ gpu_stats_charts.get('avg_bytes_per_vertex', []) }}
+        }];
+
+        var hasCounters = hasChartData(countersSeries);
+        var hasCache = hasChartData(cacheSeries);
+        var hasMemory = hasChartData(memorySeries);
+        $('.gpu-counters-card').toggle(hasCounters || hasCache || hasMemory);
+        if (hasCounters) countersChart.updateSeries(countersSeries);
+        else countersChart.updateSeries([]);
+        if (hasCache) cacheChart.updateSeries(cacheSeries);
+        else cacheChart.updateSeries([]);
+        if (hasMemory) memoryChart.updateSeries(memorySeries);
+        else memoryChart.updateSeries([]);
     }
 
     function initUnityStatsCharts(){

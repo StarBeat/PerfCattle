@@ -1,8 +1,8 @@
-gpu_counters — Adreno perfcounter helper for SoloX
+gpu_counters — Adreno perfcounter helper for PerfCattle
 
 This directory contains a small, statically linked ARM64 helper that reads
 Adreno hardware performance counters through /dev/kgsl-3d0.  It is pushed to
-the tested device by solox/public/gpu_counters.py and executed through adb
+the tested device by perfcattle/collector/gpu_counters.py and executed through adb
 shell; no root is required on ROMs that allow the shell user to access the
 kgsl device node.
 
@@ -15,15 +15,27 @@ third_party/linux/adreno_driver_ioctl.h, which carries the original notice:
     Copyright (c) 2018-2020, The Linux Foundation. All rights reserved.
 
 The bandwidth counters match the VBIF/GBIF totals used by Snapdragon
-Profiler's "GPU Memory Stats" (Read Total / Write Total):
+Profiler's "GPU Memory Stats" (Read Total / Write Total).  The helper
+prefers the all-channel GBIF counters when the kernel exposes them and
+falls back to the AXI0/AXI1 counters that the kernel itself shares:
 
-    a7xx / a8xx: group 13 selectors 34+35 (read), 46+47 (write)
-    a6xx:        group 13 selector 63 (read), 84 (write)
+    a7xx:        GBIF all read/write 78/79, fallback 34+35 / 46+47
+    a8xx:        GBIF all read/write 150/151, fallback 34+35 / 46+47
+    a6xx GBIF:   group 13 selectors 34+35 (read), 46+47 (write)
+    a630 VBIF:   group 13 selector 63 (read), 84 (write)
 
-Selector names for a7xx come from Mesa's public register description
-(src/freedreno/registers/adreno/a7xx_perfcntrs.xml):
-PERF_GBIF_AXI0/1_READ_DATA_BEATS_TOTAL and ..._WRITE_DATA_BEATS_TOTAL.
-One data beat is 32 bytes.
+Selector names for a7xx/a8xx come from Mesa's public register descriptions
+(src/freedreno/registers/adreno/a7xx_perfcntrs.xml and
+a8xx_perfcntrs.xml) and the Snapdragon Profiler-style derived counters in
+Mesa's freedreno PPS code.  One data beat is 32 bytes.
+
+The default `--metrics` mode reserves counters for the common GPU general,
+memory, shader, cache and stall metrics (GPU frequency/utilization, bus
+busy, SP/texture/vertex memory read, average bytes per fragment/vertex,
+L1/L2 hit/miss, ALU capacity, wave occupancy, kernel load, load-store,
+shader/texture/vertex fetch stalls).  The helper only considers newer
+Adreno a7xx/a8xx layouts for those counters; older GPUs still get the
+bandwidth fields.
 
 The helper source is in src/gpu_counters.c and can be rebuilt with:
 

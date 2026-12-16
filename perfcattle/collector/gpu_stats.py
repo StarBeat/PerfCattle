@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
-"""GPU 扩展指标采集：使用率、频率、总线、温度、显存、读写带宽。
+"""GPU 扩展指标采集：使用率、频率、总线、温度、显存与 Adreno 硬件计数器。
 
 每个数据源每会话探测一次；缺失或被 SELinux 限制的节点会被跳过，
-因此在只开放部分指标的机型上仍能采集其余数据。
+因此在只开放部分指标的机型上仍能采集其余数据。较新的 Adreno
+（a7xx/a8xx）会通过 gpu_counters helper 的 ``--metrics`` 获取
+Snapdragon Profiler 风格的利用率、带宽、缓存、ALU 与 stall 指标。
 """
 import re
 import time
@@ -41,6 +43,19 @@ _BUS_SOURCES = [
 _TEMP_SOURCES = [
     ("gpu_tmu", "/sys/kernel/gpu/gpu_tmu"),
 ]
+
+
+def _gpu_counter_unit(key):
+    """Unit metadata for helper-provided Snapdragon Profiler metrics."""
+    if key.endswith("_pct"):
+        return "percent"
+    if key == "gpu_freq_mhz":
+        return "MHz"
+    if key in ("avg_bytes_per_fragment", "avg_bytes_per_vertex"):
+        return "bytes"
+    if key in ("gpu_bw_read", "gpu_bw_write") or key.endswith("_mbps"):
+        return "MB/s"
+    return None
 
 
 def _read(deviceId, path):
@@ -302,7 +317,15 @@ class GpuStats(object):
         except Exception as e:
             logger.debug(f"gpu stats: memory sampling failed: {e}")
         try:
-            data.update({key: MetricSample.ok(key, value, unit="MB/s", source="gpu_perfcounter").to_dict() for key, value in self._bandwidth.sample().items()})
+            data.update({
+                key: MetricSample.ok(
+                    key,
+                    value,
+                    unit=_gpu_counter_unit(key),
+                    source="gpu_perfcounter",
+                ).to_dict()
+                for key, value in self._bandwidth.sample().items()
+            })
         except Exception as e:
             logger.debug(f"gpu stats: bandwidth sampling failed: {e}")
         return data

@@ -144,6 +144,7 @@ target in ['cpu','memory','memory_detail','network','fps','battery','gpu']
   - 🌱2-apps: 使用两台配置相同的设备测试两个不同的app。
 * **多报告对比:** 在测试报告页勾选 2–6 份同 App、同平台的正常报告即可进入对比页；摘要表按场景展开，多指标图表拆成独立曲线表，每个场景一条曲线。对比页与对比导出覆盖 Unity/GPU 的全部已采集计数器（批处理、渲染线程、GC、Unity/GC/Native 内存、GPU 频率/温度/显存/带宽等），指标清单集中在 `perfcattle/report/metric_catalog.py`，新增采集项只登记一次。
 * **API收集性能数据:** 支持python、API收集性能数据，帮助用户轻松集成在CI/CD流程。
+* **GPU 扩展统计:** 支持 GPU 频率、总线投票、温度、显存与 Adreno 读写带宽。较新的 Adreno（a7xx/a8xx）还会通过硬件计数器采集 Snapdragon Profiler 风格指标：GPU 利用率、总线繁忙度、SP/纹理/顶点内存读取带宽、平均每片元/顶点字节数、L1/L2 缓存命中与缺失、Shader ALU/波次占用、Load-Store 利用率及各类 stall 百分比；计数器图中的 GPU 利用率采用 Snapdragon Profiler 的最大频率归一化口径，主 GPU 使用率图仍是 KGSL 忙时间占比。主 GPU 图仍按 **MB/frame** 展示读写带宽，计数器图按 **MB/s** 展示。
 * **Unity 采集:** 在 APM 会话中同时录制 Unity Profiler / MemoryProfiler 原始数据；优先使用工程内脚本，未集成时自动回退到 PlayerConnection 协议（已验证 Unity 2022.3，无需改游戏）。原始文件归档在 `report/<scene>/unity/`，测试报告页导出时会与性能数据、离线 JSON 一起打包。
 * **Unity Profiler 离线 JSON:** 导出报告时自动把 `profiler.raw` 转成 JSON（帧耗时、线程耗时、热点 marker、GC 分配、最慢帧调用树），无 Unity 环境也能分析。
 * **对比报告导出:** 对比页可导出 ZIP，内含 `compare.xls` / `compare.json` 对比汇总，以及每份报告的原始 Excel、元信息、Unity Profiler 离线 JSON、`.raw` / `.snapshot` 二进制文件。

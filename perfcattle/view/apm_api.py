@@ -615,7 +615,7 @@ def getGpu():
 
 @apm_api.route("/apm/gpu/stats", methods=["post", "get"])
 def getGpuStats():
-    """get extended gpu data: clock, bus, temperature, memory, bandwidth"""
+    """get extended gpu data and Snapdragon Profiler-style hardware counters"""
     pkgname = method._request(request, "pkgname")
     device = method._request(request, "device")
     platform = method._request(request, "platform")
