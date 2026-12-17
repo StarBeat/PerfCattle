@@ -172,7 +172,11 @@ def render_rule_report(
         ("Unity CPU Frame Time (ms)", " ms"),
         ("Unity GPU Frame Time (ms)", " ms"),
         ("Unity Draw Calls", ""),
+        ("Unity SetPass Calls", ""),
+        ("Unity Batches", ""),
         ("Unity Triangles", ""),
+        ("Unity Vertices", ""),
+        ("Unity GC Alloc (KB)", " KB"),
     ]
     lines.append("## 关键指标快照")
     rendered = [line for name, suffix in key_metrics if (line := _metric_line(summary, name, suffix))]

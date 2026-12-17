@@ -42,6 +42,12 @@ SEGMENT_METRICS = (
     ("Reused Vertices / Second", "Reused Verts", 2, "vtx/s"),
     ("Read Total (Bytes/sec)", "Read", 2, "B/s"),
     ("Write Total (Bytes/sec)", "Write", 2, "B/s"),
+    ("Unity Draw Calls", "Draw Calls", 1, ""),
+    ("Unity SetPass Calls", "SetPass", 1, ""),
+    ("Unity Batches", "Batches", 1, ""),
+    ("Unity Triangles", "Tri/Frame", 1, ""),
+    ("Unity Vertices", "Verts/Frame", 1, ""),
+    ("Unity GC Alloc (KB)", "GC Alloc", 2, " KB"),
     ("Unity CPU Frame Time (ms)", "Unity CPU", 2, " ms"),
     ("Unity GPU Frame Time (ms)", "Unity GPU", 2, " ms"),
 )

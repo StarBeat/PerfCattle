@@ -62,9 +62,11 @@ def _write_scene(root, name="scene1"):
         "10:00:00=81\n10:00:01=83\n", encoding="utf-8"
     )
     (scene / "unity_stats.log").write_text(
-        '10:00:00={"draw_calls":100,"triangles":5000,'
+        '10:00:00={"draw_calls":100,"setpass_calls":20,"batches":50,'
+        '"triangles":5000,"vertices":6000,"gc_alloc_kb":4.0,'
         '"cpu_frame_ms":20,"gpu_frame_ms":10}\n'
-        '10:00:01={"draw_calls":110,"triangles":5200,'
+        '10:00:01={"draw_calls":110,"setpass_calls":24,"batches":54,'
+        '"triangles":5200,"vertices":6200,"gc_alloc_kb":6.0,'
         '"cpu_frame_ms":21,"gpu_frame_ms":11}\n',
         encoding="utf-8",
     )
@@ -103,6 +105,11 @@ def test_adapter_builds_summary_from_perfcattle_logs(tmp_path, monkeypatch):
     assert stalled.avg == 22.0
     assert summary.get("Thermal GPU (C)").avg == 82.0
     assert summary.get("Unity Draw Calls").avg == 105.0
+    assert summary.get("Unity SetPass Calls").avg == 22.0
+    assert summary.get("Unity Batches").avg == 52.0
+    assert summary.get("Unity Triangles").avg == 5100.0
+    assert summary.get("Unity Vertices").avg == 6100.0
+    assert summary.get("Unity GC Alloc (KB)").avg == 5.0
 
 
 def test_adapter_filters_metrics_to_segment(tmp_path, monkeypatch):
@@ -254,6 +261,12 @@ def test_agent_segments_api_and_segment_analysis(tmp_path, monkeypatch):
     assert segment["display"]["% Nearest Filtered"] == "40.0%"
     assert segment["display"]["% Time Shading Fragments"] == "90.0%"
     assert segment["display"]["% Time Shading Vertices"] == "10.0%"
+    assert segment["display"]["Unity Draw Calls"] == "110.0"
+    assert segment["display"]["Unity SetPass Calls"] == "24.0"
+    assert segment["display"]["Unity Batches"] == "54.0"
+    assert segment["display"]["Unity Triangles"] == "5,200.0"
+    assert segment["display"]["Unity Vertices"] == "6,200.0"
+    assert segment["display"]["Unity GC Alloc (KB)"] == "6.00 KB"
     assert segment["metrics"]["GPU % Utilization"]["avg"] == 60.0
 
     interval = client.get(
@@ -267,6 +280,7 @@ def test_agent_segments_api_and_segment_analysis(tmp_path, monkeypatch):
     # Rate metrics are also derived per frame (avg / FPS).
     assert interval["display"]["Pre-clipped Polygons / Frame"] == "33.3 tri/frame"
     assert interval["display"]["Submitted Triangles / Frame"] == "33.3 tri/frame"
+    assert interval["display"]["Unity Draw Calls"] == "110.0"
     assert interval["display"]["Rasterized Triangles / Frame"] == "20.0 tri/frame"
     assert interval["display"]["LRZ Primitives Killed / Frame"] == "133.3 tri/frame"
     assert interval["display"]["Read Total (Bytes/Frame)"] == "1.67MB/frame"
