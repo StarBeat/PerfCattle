@@ -314,6 +314,26 @@ class ReportStore(ReportManager):
         """记录采集起点，供报告内所有图表统一时间轴"""
         return self._log_io.begin_session(clock=clock)
 
+    def add_tag(self, label="", clock=None):
+        """在当前采集时间插入一个用户标签"""
+        return self._log_io.add_tag(label=label, clock=clock)
+
+    def start_tag(self, label="", clock=None):
+        """开始一个带名称的标签区段"""
+        return self._log_io.start_tag(label=label, clock=clock)
+
+    def end_tag(self, tag_id=None, label=None, clock=None):
+        """结束一个尚在进行的标签区段"""
+        return self._log_io.end_tag(tag_id=tag_id, label=label, clock=clock)
+
+    def get_tags(self, scene):
+        """读取场景的用户标签"""
+        return self._log_io.get_tags(scene)
+
+    def get_segments(self, scene):
+        """读取标签之间的区段"""
+        return self._log_io.get_segments(scene)
+
     def scene_time_range(self, scene):
         """报告内所有图表共用的 x 轴范围"""
         return self._log_io.scene_time_range(scene)

@@ -49,10 +49,23 @@ def _gpu_counter_unit(key):
     """Unit metadata for helper-provided Snapdragon Profiler metrics."""
     if key.endswith("_pct"):
         return "percent"
-    if key == "gpu_freq_mhz":
+    if key in ("gpu_freq_mhz", "gpu_max_freq_mhz"):
         return "MHz"
     if key in ("avg_bytes_per_fragment", "avg_bytes_per_vertex"):
         return "bytes"
+    if key == "average_vertices_per_polygon":
+        return "vertices/polygon"
+    if key == "average_polygon_area":
+        return "pixels/polygon"
+    if key in (
+        "pre_clipped_polygons_per_sec",
+        "reused_vertices_per_sec",
+        "visible_primitive_bins_per_sec",
+        "submitted_prims_per_sec",
+        "rasterized_prims_per_sec",
+        "lrz_prims_killed_per_sec",
+    ):
+        return "count/s"
     if key in ("gpu_bw_read", "gpu_bw_write") or key.endswith("_mbps"):
         return "MB/s"
     return None

@@ -98,6 +98,8 @@ struct kgsl_perfcounter_read {
 #define GRP_CP 0
 #define GRP_RBBM 1
 #define GRP_PC 2
+#define GRP_TSE 6
+#define GRP_LRZ 7
 #define GRP_UCHE 8
 #define GRP_TP 9
 #define GRP_SP 10
@@ -148,6 +150,7 @@ struct gpu_info {
 	int family;
 	int sp_cores;
 	int wave_slots;
+	unsigned int max_freq_mhz;
 	bool is_vbif;
 };
 
@@ -204,6 +207,12 @@ enum counter_id {
 	C_TP_MISS_BR,
 	C_TP_REQ_BV,
 	C_TP_MISS_BV,
+	C_TP_OUTPUT_PIXELS_BR,
+	C_TP_OUTPUT_PIXELS_BV,
+	C_TP_BILINEAR_BR,
+	C_TP_BILINEAR_BV,
+	C_TP_POINT_BR,
+	C_TP_POINT_BV,
 	C_SP_BUSY,
 	C_SP_ALU,
 	C_SP_STALL_BR,
@@ -226,6 +235,16 @@ enum counter_id {
 	C_SP_ANY_CS,
 	C_SP_PIXELS,
 	C_CMP_READ,
+	C_TSE_INPUT_PRIM,
+	C_TSE_TRIVAL_REJ_PRIM,
+	C_TSE_CLIPPED_PRIM,
+	C_TSE_OUTPUT_VISIBLE_PRIM,
+	C_LRZ_TOTAL_PIXEL,
+	C_LRZ_VISIBLE_PIXEL,
+	C_LRZ_PRIM_KILLED,
+	C_LRZ_VISIBLE_PRIM,
+	C_PC_VERTEX_HITS_BR,
+	C_PC_VERTEX_HITS_BV,
 	C_COUNT
 };
 
@@ -251,6 +270,12 @@ static const struct counter_spec a7xx_specs[C_COUNT] = {
 	[C_TP_MISS_BR] = { GRP_TP, 7 },
 	[C_TP_REQ_BV] = { GRP_BV_TP, 6 },
 	[C_TP_MISS_BV] = { GRP_BV_TP, 7 },
+	[C_TP_OUTPUT_PIXELS_BR] = { GRP_TP, 10 },
+	[C_TP_OUTPUT_PIXELS_BV] = { GRP_BV_TP, 10 },
+	[C_TP_BILINEAR_BR] = { GRP_TP, 26 },
+	[C_TP_BILINEAR_BV] = { GRP_BV_TP, 26 },
+	[C_TP_POINT_BR] = { GRP_TP, 25 },
+	[C_TP_POINT_BV] = { GRP_BV_TP, 25 },
 	[C_SP_BUSY] = { GRP_SP, 0 },
 	[C_SP_ALU] = { GRP_SP, 1 },
 	[C_SP_STALL_BR] = { GRP_SP, 4 },
@@ -273,6 +298,16 @@ static const struct counter_spec a7xx_specs[C_COUNT] = {
 	[C_SP_ANY_CS] = { GRP_SP, 78 },
 	[C_SP_PIXELS] = { GRP_SP, 101 },
 	[C_CMP_READ] = { GRP_CMP, 7 },
+	[C_TSE_INPUT_PRIM] = { GRP_TSE, 6 },
+	[C_TSE_TRIVAL_REJ_PRIM] = { GRP_TSE, 8 },
+	[C_TSE_CLIPPED_PRIM] = { GRP_TSE, 9 },
+	[C_TSE_OUTPUT_VISIBLE_PRIM] = { GRP_TSE, 14 },
+	[C_LRZ_TOTAL_PIXEL] = { GRP_LRZ, 17 },
+	[C_LRZ_VISIBLE_PIXEL] = { GRP_LRZ, 18 },
+	[C_LRZ_PRIM_KILLED] = { GRP_LRZ, 12 },
+	[C_LRZ_VISIBLE_PRIM] = { GRP_LRZ, 13 },
+	[C_PC_VERTEX_HITS_BR] = { GRP_PC, 19 },
+	[C_PC_VERTEX_HITS_BV] = { GRP_BV_PC, 19 },
 };
 
 static const struct counter_spec a8xx_specs[C_COUNT] = {
@@ -292,6 +327,12 @@ static const struct counter_spec a8xx_specs[C_COUNT] = {
 	[C_TP_MISS_BR] = { GRP_TP, 8 },
 	[C_TP_REQ_BV] = { GRP_BV_TP, 7 },
 	[C_TP_MISS_BV] = { GRP_BV_TP, 8 },
+	[C_TP_OUTPUT_PIXELS_BR] = { GRP_TP, 11 },
+	[C_TP_OUTPUT_PIXELS_BV] = { GRP_BV_TP, 11 },
+	[C_TP_BILINEAR_BR] = { GRP_TP, 27 },
+	[C_TP_BILINEAR_BV] = { GRP_BV_TP, 27 },
+	[C_TP_POINT_BR] = { GRP_TP, 26 },
+	[C_TP_POINT_BV] = { GRP_BV_TP, 26 },
 	[C_SP_BUSY] = { GRP_SP, 1 },
 	[C_SP_ALU] = { GRP_SP, 2 },
 	[C_SP_STALL_BR] = { GRP_SP, 4 },
@@ -314,6 +355,16 @@ static const struct counter_spec a8xx_specs[C_COUNT] = {
 	[C_SP_ANY_CS] = { GRP_SP, 78 },
 	[C_SP_PIXELS] = { GRP_SP, 101 },
 	[C_CMP_READ] = { GRP_CMP, 8 },
+	[C_TSE_INPUT_PRIM] = { GRP_TSE, 7 },
+	[C_TSE_TRIVAL_REJ_PRIM] = { GRP_TSE, 9 },
+	[C_TSE_CLIPPED_PRIM] = { GRP_TSE, 10 },
+	[C_TSE_OUTPUT_VISIBLE_PRIM] = { GRP_TSE, 15 },
+	[C_LRZ_TOTAL_PIXEL] = { GRP_LRZ, 18 },
+	[C_LRZ_VISIBLE_PIXEL] = { GRP_LRZ, 19 },
+	[C_LRZ_PRIM_KILLED] = { GRP_LRZ, 13 },
+	[C_LRZ_VISIBLE_PRIM] = { GRP_LRZ, 14 },
+	[C_PC_VERTEX_HITS_BR] = { GRP_PC, 68 },
+	[C_PC_VERTEX_HITS_BV] = { GRP_BV_PC, 68 },
 };
 
 static const char *program_name = "gpu_counters";
@@ -480,6 +531,63 @@ static int family_from_number(unsigned int model)
 	return GPU_UNKNOWN;
 }
 
+static unsigned int gpu_model_number(const char *model)
+{
+	const char *p = model;
+	while (p && *p) {
+		if (*p >= '0' && *p <= '9') {
+			char *end = NULL;
+			unsigned long v = strtoul(p, &end, 10);
+			if (end - p >= 3 && v >= 500 && v < 1000)
+				return (unsigned int)v;
+			p = end;
+		} else {
+			p++;
+		}
+	}
+	return 0;
+}
+
+static unsigned int model_max_freq_mhz(unsigned int number)
+{
+	/*
+	 * Fallback when max_gpuclk is not readable by the shell.  These are
+	 * the public boost clocks for the corresponding Adreno generations.
+	 * Unknown models fall back to the always-on cycle counter instead of
+	 * guessing a maximum.
+	 */
+	switch (number) {
+	case 850:
+		return 1450;
+	case 840:
+		return 1200;
+	case 830:
+		return 1100;
+	case 829:
+		return 1225;
+	case 810:
+		return 1050;
+	case 750:
+		return 1000;
+	case 740:
+		return 900;
+	case 732:
+		return 950;
+	case 730:
+		return 800;
+	case 735:
+		return 800;
+	case 725:
+		return 800;
+	case 720:
+		return 800;
+	case 710:
+		return 800;
+	default:
+		return 0;
+	}
+}
+
 static void apply_model_string(struct gpu_info *info, const char *model)
 {
 	if (!model || !*model)
@@ -558,11 +666,16 @@ static void resolve_gpu_info(struct gpu_info *info)
 		else if (hi == 0x43 || hi == 0x07)
 			info->family = GPU_A7XX;
 	}
+	char model[128];
+	char *model_name = NULL;
+	if (read_sysfs_string(KGSL_GPU_MODEL_PATH, model, sizeof(model)) == 0)
+		model_name = model;
 	if (!info->family) {
-		char model[128];
-		if (read_sysfs_string(KGSL_GPU_MODEL_PATH, model, sizeof(model)) == 0)
-			apply_model_string(info, model);
+		if (model_name)
+			apply_model_string(info, model_name);
 	}
+	if (model_name && !info->max_freq_mhz)
+		info->max_freq_mhz = model_max_freq_mhz(gpu_model_number(model_name));
 	if (!info->sp_cores)
 		info->sp_cores = sp_cores_for_gpu_id(info->gpu_id);
 	if (!info->wave_slots)
@@ -839,6 +952,7 @@ struct metrics_result {
 	bool has_gpu_bw_read, has_gpu_bw_write;
 	double gpu_bw_read, gpu_bw_write;
 	bool has_freq; double freq_mhz;
+	bool has_max_freq; double max_freq_mhz;
 	bool has_util; double util_pct;
 	bool has_bus_busy; double bus_busy_pct;
 	bool has_sp_mem; double sp_mem_mbps;
@@ -847,6 +961,10 @@ struct metrics_result {
 	bool has_avg_frag; double avg_bytes_frag;
 	bool has_avg_vertex; double avg_bytes_vertex;
 	bool has_shaders_stalled; double shaders_stalled_pct;
+	bool has_linear_filtered; double linear_filtered_pct;
+	bool has_nearest_filtered; double nearest_filtered_pct;
+	bool has_time_shading_fragments; double time_shading_fragments_pct;
+	bool has_time_shading_vertices; double time_shading_vertices_pct;
 	bool has_stalled_sysmem; double stalled_sysmem_pct;
 	bool has_time_compute; double time_compute_pct;
 	bool has_alu_capacity; double alu_capacity_pct;
@@ -863,6 +981,17 @@ struct metrics_result {
 	bool has_texture_l2_miss; double texture_l2_miss_pct;
 	bool has_texture_l1_miss; double texture_l1_miss_pct;
 	bool has_icache_miss; double icache_miss_pct;
+	bool has_pre_clipped; double pre_clipped_per_sec;
+	bool has_prims_triv; double prims_triv_pct;
+	bool has_prims_clipped; double prims_clipped_pct;
+	bool has_avg_vertices; double avg_vertices_per_polygon;
+	bool has_avg_polygon_area; double avg_polygon_area;
+	bool has_reused_vertices; double reused_vertices_per_sec;
+	bool has_visible_prim_bins; double visible_prim_bins_per_sec;
+	bool has_submitted_prims; double submitted_prims_per_sec;
+	bool has_rasterized_prims; double rasterized_prims_per_sec;
+	bool has_lrz_prims_killed; double lrz_prims_killed_per_sec;
+	bool has_lrz_pixel_killed_pct; double lrz_pixel_killed_pct;
 };
 
 static void compute_metrics(const struct gpu_info *info,
@@ -904,10 +1033,27 @@ static void compute_metrics(const struct gpu_info *info,
 			m->has_freq = true;
 		}
 	}
+	if (max_gpuclk > 0) {
+		m->max_freq_mhz = (double)max_gpuclk / 1000000.0;
+		m->has_max_freq = true;
+	}
 
-	if (have(&c[C_RBBM_STATUS]) && max_gpuclk > 0) {
-		if (percent((double)d[C_RBBM_STATUS],
-			    (double)max_gpuclk * elapsed, &m->util_pct))
+	/*
+	 * Snapdragon Profiler's GPU % Utilization is
+	 * RBBM_STATUS_MASKED / (max_gpuclk * time). Some Android builds make
+	 * max_gpuclk unreadable to the shell. In that case use the always-on
+	 * GPU cycle counter as the denominator so the metric still reflects
+	 * the busy fraction at the current clock instead of disappearing.
+	 */
+	if (have(&c[C_RBBM_STATUS])) {
+		double denominator = 0.0;
+		if (max_gpuclk > 0) {
+			denominator = (double)max_gpuclk * elapsed;
+		} else if (have(&c[C_CP_ALWAYS])) {
+			denominator = (double)d[C_CP_ALWAYS];
+		}
+		if (denominator > 0.0 &&
+		    percent((double)d[C_RBBM_STATUS], denominator, &m->util_pct))
 			m->has_util = true;
 	}
 
@@ -997,6 +1143,12 @@ static void compute_metrics(const struct gpu_info *info,
 			       (double)d[C_SP_ANY_VS_BV];
 		if (percent((double)d[C_SP_ANY_CS], total, &m->time_compute_pct))
 			m->has_time_compute = true;
+		if (percent((double)d[C_SP_ANY_FS] - (double)d[C_SP_ANY_CS],
+			    total, &m->time_shading_fragments_pct))
+			m->has_time_shading_fragments = true;
+		if (percent((double)d[C_SP_ANY_VS_BR] + (double)d[C_SP_ANY_VS_BV],
+			    total, &m->time_shading_vertices_pct))
+			m->has_time_shading_vertices = true;
 	}
 
 	if (have(&c[C_SP_VS_FULL_BR]) && have(&c[C_SP_VS_FULL_BV]) &&
@@ -1038,6 +1190,23 @@ static void compute_metrics(const struct gpu_info *info,
 		if (percent(miss, req, &m->texture_l1_miss_pct))
 			m->has_texture_l1_miss = true;
 	}
+	if (have(&c[C_TP_OUTPUT_PIXELS_BR]) && have(&c[C_TP_OUTPUT_PIXELS_BV]) &&
+	    have(&c[C_TP_BILINEAR_BR]) && have(&c[C_TP_BILINEAR_BV])) {
+		double pixels = (double)d[C_TP_OUTPUT_PIXELS_BR] +
+				(double)d[C_TP_OUTPUT_PIXELS_BV];
+		double bilinear = (double)d[C_TP_BILINEAR_BR] +
+				  (double)d[C_TP_BILINEAR_BV];
+		if (percent(bilinear, pixels, &m->linear_filtered_pct))
+			m->has_linear_filtered = true;
+	}
+	if (have(&c[C_TP_OUTPUT_PIXELS_BR]) && have(&c[C_TP_OUTPUT_PIXELS_BV]) &&
+	    have(&c[C_TP_POINT_BR]) && have(&c[C_TP_POINT_BV])) {
+		double pixels = (double)d[C_TP_OUTPUT_PIXELS_BR] +
+				(double)d[C_TP_OUTPUT_PIXELS_BV];
+		double point = (double)d[C_TP_POINT_BR] + (double)d[C_TP_POINT_BV];
+		if (percent(point, pixels, &m->nearest_filtered_pct))
+			m->has_nearest_filtered = true;
+	}
 
 	if (have(&c[C_SP_LOAD_CTRL]) && have(&c[C_SP_BUSY])) {
 		if (percent((double)d[C_SP_LOAD_CTRL], (double)d[C_SP_BUSY],
@@ -1066,6 +1235,72 @@ static void compute_metrics(const struct gpu_info *info,
 		if (percent(miss, req, &m->icache_miss_pct))
 			m->has_icache_miss = true;
 	}
+
+	if (have(&c[C_TSE_INPUT_PRIM])) {
+		m->pre_clipped_per_sec = (double)d[C_TSE_INPUT_PRIM] / elapsed;
+		m->has_pre_clipped = true;
+		if (have(&c[C_TSE_TRIVAL_REJ_PRIM])) {
+			if (percent((double)d[C_TSE_TRIVAL_REJ_PRIM],
+				    (double)d[C_TSE_INPUT_PRIM], &m->prims_triv_pct))
+				m->has_prims_triv = true;
+		}
+		if (have(&c[C_TSE_CLIPPED_PRIM])) {
+			if (percent((double)d[C_TSE_CLIPPED_PRIM],
+				    (double)d[C_TSE_INPUT_PRIM], &m->prims_clipped_pct))
+				m->has_prims_clipped = true;
+		}
+	}
+	if (have(&c[C_TSE_OUTPUT_VISIBLE_PRIM])) {
+		m->visible_prim_bins_per_sec = (double)d[C_TSE_OUTPUT_VISIBLE_PRIM] / elapsed;
+		m->has_visible_prim_bins = true;
+	}
+	/*
+	 * Geometry funnel: TSE input prims are what the app submitted
+	 * (Snapdragon Profiler's "Submitted" primitive count); prims that
+	 * survive LRZ rejection reach the rasterizer.  LRZ counters quantify
+	 * how many prims/pixels the low-resolution Z pass removed before
+	 * rasterization.
+	 */
+	if (have(&c[C_TSE_INPUT_PRIM])) {
+		m->submitted_prims_per_sec = (double)d[C_TSE_INPUT_PRIM] / elapsed;
+		m->has_submitted_prims = true;
+	}
+	if (have(&c[C_LRZ_VISIBLE_PRIM])) {
+		m->rasterized_prims_per_sec = (double)d[C_LRZ_VISIBLE_PRIM] / elapsed;
+		m->has_rasterized_prims = true;
+	} else if (have(&c[C_TSE_OUTPUT_VISIBLE_PRIM])) {
+		m->rasterized_prims_per_sec =
+			(double)d[C_TSE_OUTPUT_VISIBLE_PRIM] / elapsed;
+		m->has_rasterized_prims = true;
+	}
+	if (have(&c[C_LRZ_PRIM_KILLED])) {
+		m->lrz_prims_killed_per_sec =
+			(double)d[C_LRZ_PRIM_KILLED] / elapsed;
+		m->has_lrz_prims_killed = true;
+	}
+	if (have(&c[C_LRZ_TOTAL_PIXEL]) && have(&c[C_LRZ_VISIBLE_PIXEL])) {
+		double killed = (double)d[C_LRZ_TOTAL_PIXEL] -
+				(double)d[C_LRZ_VISIBLE_PIXEL];
+		if (percent(killed, (double)d[C_LRZ_TOTAL_PIXEL],
+			    &m->lrz_pixel_killed_pct))
+			m->has_lrz_pixel_killed_pct = true;
+	}
+	if (have(&c[C_PC_VS_BR]) && have(&c[C_PC_VS_BV]) &&
+	    have(&c[C_TSE_INPUT_PRIM])) {
+		double vs = (double)d[C_PC_VS_BR] + (double)d[C_PC_VS_BV];
+		if (ratio(vs, (double)d[C_TSE_INPUT_PRIM], &m->avg_vertices_per_polygon))
+			m->has_avg_vertices = true;
+	}
+	if (have(&c[C_SP_PIXELS]) && have(&c[C_TSE_OUTPUT_VISIBLE_PRIM])) {
+		if (ratio((double)d[C_SP_PIXELS],
+			  (double)d[C_TSE_OUTPUT_VISIBLE_PRIM], &m->avg_polygon_area))
+			m->has_avg_polygon_area = true;
+	}
+	if (have(&c[C_PC_VERTEX_HITS_BR]) && have(&c[C_PC_VERTEX_HITS_BV])) {
+		double hits = (double)d[C_PC_VERTEX_HITS_BR] + (double)d[C_PC_VERTEX_HITS_BV];
+		m->reused_vertices_per_sec = hits / elapsed;
+		m->has_reused_vertices = true;
+	}
 }
 
 static void json_add_double(bool *first, const char *key, double value)
@@ -1084,6 +1319,8 @@ static void print_metrics_json(const struct metrics_result *m)
 		json_add_double(&first, "gpu_bw_write", m->gpu_bw_write);
 	if (m->has_freq)
 		json_add_double(&first, "gpu_freq_mhz", m->freq_mhz);
+	if (m->has_max_freq)
+		json_add_double(&first, "gpu_max_freq_mhz", m->max_freq_mhz);
 	if (m->has_util)
 		json_add_double(&first, "gpu_util_pct", m->util_pct);
 	if (m->has_bus_busy)
@@ -1100,11 +1337,21 @@ static void print_metrics_json(const struct metrics_result *m)
 		json_add_double(&first, "avg_bytes_per_vertex", m->avg_bytes_vertex);
 	if (m->has_shaders_stalled)
 		json_add_double(&first, "shaders_stalled_pct", m->shaders_stalled_pct);
+	if (m->has_linear_filtered)
+		json_add_double(&first, "linear_filtered_pct", m->linear_filtered_pct);
+	if (m->has_nearest_filtered)
+		json_add_double(&first, "nearest_filtered_pct", m->nearest_filtered_pct);
 	if (m->has_stalled_sysmem)
 		json_add_double(&first, "stalled_on_system_memory_pct",
 				m->stalled_sysmem_pct);
 	if (m->has_time_compute)
 		json_add_double(&first, "time_compute_pct", m->time_compute_pct);
+	if (m->has_time_shading_fragments)
+		json_add_double(&first, "time_shading_fragments_pct",
+				m->time_shading_fragments_pct);
+	if (m->has_time_shading_vertices)
+		json_add_double(&first, "time_shading_vertices_pct",
+				m->time_shading_vertices_pct);
 	if (m->has_alu_capacity)
 		json_add_double(&first, "shader_alu_capacity_pct",
 				m->alu_capacity_pct);
@@ -1137,6 +1384,38 @@ static void print_metrics_json(const struct metrics_result *m)
 		json_add_double(&first, "texture_l1_miss_pct", m->texture_l1_miss_pct);
 	if (m->has_icache_miss)
 		json_add_double(&first, "instruction_cache_miss_pct", m->icache_miss_pct);
+	if (m->has_pre_clipped)
+		json_add_double(&first, "pre_clipped_polygons_per_sec",
+				m->pre_clipped_per_sec);
+	if (m->has_prims_triv)
+		json_add_double(&first, "prims_trivially_rejected_pct",
+				m->prims_triv_pct);
+	if (m->has_prims_clipped)
+		json_add_double(&first, "prims_clipped_pct", m->prims_clipped_pct);
+	if (m->has_avg_vertices)
+		json_add_double(&first, "average_vertices_per_polygon",
+				m->avg_vertices_per_polygon);
+	if (m->has_avg_polygon_area)
+		json_add_double(&first, "average_polygon_area",
+				m->avg_polygon_area);
+	if (m->has_reused_vertices)
+		json_add_double(&first, "reused_vertices_per_sec",
+				m->reused_vertices_per_sec);
+	if (m->has_visible_prim_bins)
+		json_add_double(&first, "visible_primitive_bins_per_sec",
+				m->visible_prim_bins_per_sec);
+	if (m->has_submitted_prims)
+		json_add_double(&first, "submitted_prims_per_sec",
+				m->submitted_prims_per_sec);
+	if (m->has_rasterized_prims)
+		json_add_double(&first, "rasterized_prims_per_sec",
+				m->rasterized_prims_per_sec);
+	if (m->has_lrz_prims_killed)
+		json_add_double(&first, "lrz_prims_killed_per_sec",
+				m->lrz_prims_killed_per_sec);
+	if (m->has_lrz_pixel_killed_pct)
+		json_add_double(&first, "lrz_pixel_killed_pct",
+				m->lrz_pixel_killed_pct);
 	printf("}\n");
 }
 
@@ -1357,6 +1636,8 @@ static int cmd_metrics(unsigned int interval_ms, unsigned int count)
 		if (read_sysfs_u64(KGSL_DEVFREQ_MAX_FREQ_PATH, &max_gpuclk) != 0)
 			max_gpuclk = 0;
 	}
+	if (!max_gpuclk && info.max_freq_mhz)
+		max_gpuclk = (uint64_t)info.max_freq_mhz * 1000000ULL;
 
 	uint64_t prev[C_COUNT];
 	memset(prev, 0, sizeof(prev));

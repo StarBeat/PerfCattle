@@ -232,6 +232,55 @@ def test_android_report_top_cards_include_unity_stats(tmp_path):
     assert "Shadow Casters" in html
 
 
+def test_android_report_embeds_existing_agent_analysis(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "perfcattle.agent.service.load_cached_analysis",
+        lambda scene: {
+            "mode": "rules",
+            "model": None,
+            "created_at": "2026-01-01T00:00:00",
+            "report_html": "<p>local agent evidence</p>",
+        },
+    )
+
+    html = _render_android_report(tmp_path, {})
+
+    assert "AI Performance Analysis" in html
+    assert "local agent evidence" in html
+
+
+def test_android_report_embeds_tag_segments(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "perfcattle.agent.service.load_cached_analysis",
+        lambda scene: None,
+    )
+    monkeypatch.setattr(
+        "perfcattle.agent.segments.load_segment_analysis",
+        lambda scene, target_fps=None: {
+            "tags": [
+                {"label": "Load", "x": 0.0},
+                {"label": "Boss", "x": 5.0},
+            ],
+            "segments": [
+                {
+                    "label": "Load → Boss",
+                    "start": 0.0,
+                    "end": 5.0,
+                    "duration": 5.0,
+                    "display": {"FPS": "60.00"},
+                }
+            ],
+            "columns": [{"metric": "FPS", "label": "FPS"}],
+        },
+    )
+
+    html = _render_android_report(tmp_path, {})
+
+    assert "Tag Segments" in html
+    assert "Load → Boss" in html
+    assert "60.00" in html
+
+
 def test_android_report_top_cards_hide_unity_without_data(tmp_path):
     html = _render_android_report(tmp_path, {})
 

@@ -203,6 +203,28 @@ def initialize():
     return result
 
 
+@apm_api.route("/apm/tag", methods=["post", "get"])
+def addTag():
+    """Insert a user tag at the current capture time."""
+    try:
+        if not os.path.exists(os.path.join(f.report_dir, "apm_session.json")):
+            raise ValueError("capture is not running")
+        action = (request.values.get("action") or "point").strip().lower()
+        tag_id = request.values.get("tag_id") or None
+        label = request.values.get("label") or ""
+        if action == "start":
+            tag = f.start_tag(label=label)
+        elif action == "end":
+            tag = f.end_tag(tag_id=tag_id, label=label or None)
+        else:
+            tag = f.add_tag(label=label)
+        result = {"status": 1, "action": action, "tag": tag}
+    except Exception as e:
+        logger.exception(e)
+        result = {"status": 0, "msg": str(e)}
+    return result
+
+
 @apm_api.route("/apm/cpu", methods=["post", "get"])
 def getCpuRate():
     """get process cpu rate"""

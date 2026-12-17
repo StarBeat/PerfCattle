@@ -232,6 +232,19 @@
     #chart-unity-stats {
         cursor: crosshair;
     }
+
+    .agent-report { line-height: 1.65; }
+    .agent-report h1 { font-size: 1.35rem; }
+    .agent-report h2 { font-size: 1.15rem; margin-top: 1rem; }
+    .agent-report h3 { font-size: 1rem; margin-top: 0.75rem; }
+    .agent-report table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; }
+    .agent-report th, .agent-report td { border: 1px solid #d9dee3; padding: 0.4rem 0.55rem; text-align: left; }
+    .agent-report code { padding: 0.1rem 0.25rem; border-radius: 3px; background: #f1f3f5; }
+    .agent-report pre { padding: 0.75rem; background: #f8f9fa; border: 1px solid #e9ecef; overflow-x: auto; }
+    .agent-analysis-status { min-height: 1.2rem; font-size: 13px; }
+    #segment-table-body tr.segment-row { cursor: pointer; }
+    #tag-list .tag-range-badge { cursor: pointer; }
+    #selected-range-summary .border { background: #fbfcfd; }
 </style>
 {% endblock %}
 
@@ -460,6 +473,9 @@
                             </div>
                             <div class="text-muted">
                                 Avg: {{ apm_data.fps }}
+                            </div>
+                            <div class="text-muted">
+                                1% Low: {{ apm_data.get('fpsLow1', 0) }}FPS
                             </div>
                         </div>
                     </div>
@@ -1304,6 +1320,117 @@
             <div id="chart-gpu-mem-counters" class="mt-3"></div>
         </div>
     </div>
+    <div class="card gpu-geometry-counters-card mt-3" style="display: none;">
+        <div class="card-header">
+            <div class='card-title'>{% if lan == 'cn' %} GPU 三角形与 LRZ 剔除 {% else %} GPU Triangles & LRZ Culling {% endif %}</div>
+            <div class="card-actions btn-actions">
+                <span class="text-muted">{% if lan == 'cn' %}提交三角形 → LRZ 剔除 → 光栅化{% else %}Submitted → LRZ killed → rasterized{% endif %}</span>
+            </div>
+        </div>
+        <div class="card-body">
+            <div id="chart-gpu-geometry-counters"></div>
+        </div>
+    </div>
+    <div class="card tag-segments-card mt-3" id="tag-segments-card">
+        <div class="card-header">
+            <div class='card-title'>{% if lan == 'cn' %} 标签与区段分析 {% else %} Tags &amp; Segment Analysis {% endif %}</div>
+            <div class="card-actions btn-actions">
+                <span class="text-muted" id="tag-segments-meta"></span>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="text-muted small mb-2">
+                {% if lan == 'cn' %}可在任意图表上拖动选择区间，或通过标签指定起点和终点；图例会显示当前区间的平均值。{% else %}Drag on any chart to select a range, or choose start/end tags below. Chart legends show the average for the selected range.{% endif %}
+            </div>
+            <div class="row g-2 align-items-end mb-3">
+                <div class="col-auto">
+                    <label class="form-label" for="segment-start-tag">{% if lan == 'cn' %}起点标签{% else %}Start tag{% endif %}</label>
+                    <select class="form-select" id="segment-start-tag" style="min-width: 180px;"></select>
+                </div>
+                <div class="col-auto">
+                    <label class="form-label" for="segment-end-tag">{% if lan == 'cn' %}终点标签{% else %}End tag{% endif %}</label>
+                    <select class="form-select" id="segment-end-tag" style="min-width: 180px;"></select>
+                </div>
+                <div class="col-auto">
+                    <button class="btn btn-primary" onclick="applyTagRange()">
+                        {% if lan == 'cn' %}选择区间{% else %}Select range{% endif %}
+                    </button>
+                    <button class="btn" onclick="clearSelectedRange()">
+                        {% if lan == 'cn' %}清除区间{% else %}Clear range{% endif %}
+                    </button>
+                </div>
+                <div class="col-auto">
+                    <span class="text-muted" id="selected-range-label"></span>
+                </div>
+            </div>
+            <div class="mb-2" id="tag-list"></div>
+            <div class="table-responsive" id="segment-table-wrap">
+                <table class="table table-sm table-vcenter">
+                    <thead id="segment-table-head"></thead>
+                    <tbody id="segment-table-body"></tbody>
+                </table>
+            </div>
+            <div class="text-muted" id="segment-empty" style="display: none;">
+                {% if lan == 'cn' %}至少需要两个标签才能生成区段。{% else %}At least two tags are needed to build a segment.{% endif %}
+            </div>
+            <div class="text-muted" id="tag-empty" style="display: none;">
+                {% if lan == 'cn' %}当前采集没有标签，仍可在图表上拖动选择区间。{% else %}This capture has no tags; you can still drag on a chart to select a range.{% endif %}
+            </div>
+            <div class="mt-3" id="selected-range-summary" style="display: none;"></div>
+        </div>
+    </div>
+    <div class="card agent-analysis-card mt-3" id="agent-analysis-card"
+         data-segment-start="{% if agent_analysis and agent_analysis.get('start') is not none %}{{ agent_analysis.get('start') }}{% endif %}"
+         data-segment-end="{% if agent_analysis and agent_analysis.get('end') is not none %}{{ agent_analysis.get('end') }}{% endif %}"
+         data-segment-label="{{ agent_analysis.get('segment_label', '') if agent_analysis else '' }}">
+        <div class="card-header">
+            <div class='card-title'>{% if lan == 'cn' %} AI 性能分析 {% else %} AI Performance Analysis {% endif %}</div>
+            <div class="card-actions btn-actions">
+                <span class="text-muted" id="agent-analysis-meta">
+                    {% if agent_analysis %}
+                    {{ 'DeepSeek' if agent_analysis.get('mode') == 'llm' and not agent_analysis.get('fallback') else ('本地规则' if lan == 'cn' else 'Local rules') }}
+                    {% if agent_analysis.get('model') %} · {{ agent_analysis.get('model') }}{% endif %}
+                    {% if agent_analysis.get('segment_label') %} · {{ agent_analysis.get('segment_label') }}{% endif %}
+                    {% if agent_analysis.get('created_at') %} · {{ agent_analysis.get('created_at') }}{% endif %}
+                    {% endif %}
+                </span>
+                <a class="btn" id="agent-analysis-download" onclick="downloadAgentAnalysis()" {% if not agent_analysis %}style="display: none;"{% endif %}>
+                    {% if lan == 'cn' %} 下载 Markdown {% else %} Download Markdown {% endif %}
+                </a>
+                <a class="btn" onclick="openAgentSettings()">
+                    {% if lan == 'cn' %} AI 设置 {% else %} AI Settings {% endif %}
+                </a>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="row align-items-end mb-2">
+                <div class="col-auto">
+                    <label class="form-label" for="agent-target-fps">{% if lan == 'cn' %} 目标 FPS {% else %} Target FPS {% endif %}</label>
+                    <input class="form-control" id="agent-target-fps" type="number" min="1" max="1000" step="1" placeholder="60" value="{% if agent_analysis and agent_analysis.get('target_fps') %}{{ agent_analysis.get('target_fps') }}{% endif %}">
+                </div>
+                <div class="col-auto">
+                    <label class="form-label" for="agent-segment">{% if lan == 'cn' %} 分析区段 {% else %} Segment {% endif %}</label>
+                    <select class="form-select" id="agent-segment" style="min-width: 240px;">
+                        <option value="">{% if lan == 'cn' %}全场景{% else %}Whole scene{% endif %}</option>
+                    </select>
+                </div>
+                <div class="col-auto">
+                    <button class="btn btn-primary" id="agent-rules-button" onclick="runAgentAnalysis('rules')">
+                        {% if lan == 'cn' %} 本地规则分析 {% else %} Local Rules {% endif %}
+                    </button>
+                    <button class="btn btn-primary" id="agent-llm-button" onclick="runAgentAnalysis('llm')">
+                        {% if lan == 'cn' %} DeepSeek 分析 {% else %} DeepSeek Analysis {% endif %}
+                    </button>
+                </div>
+            </div>
+            <div class="agent-analysis-status text-muted" id="agent-analysis-status"></div>
+            <div class="agent-report" id="agent-analysis-report">
+                {% if agent_analysis %}
+                {{ agent_analysis.get('report_html', '')|safe }}
+                {% endif %}
+            </div>
+        </div>
+    </div>
     <div class="card unity-stats-card mt-3" id="unity-stats-card" style="display: none;">
         <div class="card-header">
             <div class='card-title'>{% if lan == 'cn' %} Unity 引擎指标 {% else %} Unity Engine Metrics {% endif %}</div>
@@ -1689,6 +1816,42 @@
         </div>
     </div>
 </div>
+<div class="modal modal-blur fade" id="agent-settings-modal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">{% if lan == 'cn' %} AI 分析设置 {% else %} AI Analysis Settings {% endif %}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label" for="agent-api-key">DeepSeek API Key</label>
+                    <input class="form-control" id="agent-api-key" type="password" autocomplete="off" placeholder="{% if lan == 'cn' %}留空表示保留已保存的 Key{% else %}Leave empty to keep the saved key{% endif %}">
+                    <div class="form-hint" id="agent-key-status"></div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="agent-base-url">Base URL</label>
+                    <input class="form-control" id="agent-base-url" type="text" autocomplete="off">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="agent-model">Model</label>
+                    <input class="form-control" id="agent-model" type="text" autocomplete="off">
+                    <div class="form-hint">
+                        {% if lan == 'cn' %}推理型模型（如 deepseek-v4-pro）响应较慢；如果服务端提供 deepseek-flash，可改用后者以缩短等待时间。{% else %}Reasoning models such as deepseek-v4-pro can be slow; if the server offers deepseek-flash, use it for faster responses.{% endif %}
+                    </div>
+                </div>
+                <div class="form-hint">
+                    {% if lan == 'cn' %}API Key 仅保存在本机用户目录，不会写入报告。{% else %}The API key is stored only in your local user directory and is never written into reports.{% endif %}
+                </div>
+            </div>
+            <div class="modal-footer">
+                <a class="btn btn-link link-secondary" data-bs-dismiss="modal">Cancel</a>
+                <a class="btn btn-danger" onclick="clearAgentApiKey()">{% if lan == 'cn' %}清除 Key {% else %}Clear Key {% endif %}</a>
+                <a class="btn btn-primary" onclick="saveAgentSettings()">{% if lan == 'cn' %}保存 {% else %}Save {% endif %}</a>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block js %}
@@ -1698,7 +1861,871 @@
     // 所有图表共用采集起点作为 x=0，并使用同一段 x 轴范围，
     // 避免 Unity 第一帧与系统指标在视觉上错开。
     var reportTimeRange = {{ time_range|tojson }};
- 
+
+    var agentScene = {{ scene|tojson }};
+    var agentSegmentData = null;
+    window.perfSelectedRange = null;
+    var perfLegendTimer = null;
+    var perfSuppressAgentSegmentChange = false;
+
+    function agentEscapeHtml(text) {
+        return String(text || '').replace(/[&<>"']/g, function (char) {
+            return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char];
+        });
+    }
+
+    function perfFormatAverage(value) {
+        if (value === null || value === undefined || !isFinite(value)) return '';
+        var abs = Math.abs(value);
+        if (abs >= 1e9) return (value / 1e9).toFixed(2) + 'B';
+        if (abs >= 1e6) return (value / 1e6).toFixed(2) + 'M';
+        if (abs >= 1e3) return (value / 1e3).toFixed(1) + 'k';
+        if (abs >= 100) return value.toFixed(1);
+        if (abs >= 10) return value.toFixed(2);
+        return value.toFixed(3);
+    }
+
+    function perfSeriesAverage(series, seriesX, range) {
+        if (!Array.isArray(series)) return null;
+        var total = 0;
+        var count = 0;
+        for (var i = 0; i < series.length; i++) {
+            var point = series[i];
+            var x = null;
+            var y = null;
+            if (Array.isArray(point)) {
+                x = point[0];
+                y = point[1];
+            } else if (point && typeof point === 'object') {
+                x = point.x;
+                y = point.y;
+            } else {
+                y = point;
+                if (Array.isArray(seriesX)) x = seriesX[i];
+            }
+            if (typeof y !== 'number' || !isFinite(y)) continue;
+            if (range && typeof x === 'number' && (x < range.start || x > range.end)) continue;
+            total += y;
+            count++;
+        }
+        return count ? total / count : null;
+    }
+
+    function perfCattleLegendFormatter(seriesName, opts) {
+        try {
+            var w = opts && opts.w;
+            var index = opts && typeof opts.seriesIndex === 'number' ? opts.seriesIndex : -1;
+            if (!w || !w.globals || index < 0) return seriesName;
+            var series = w.globals.series ? w.globals.series[index] : null;
+            var seriesX = w.globals.seriesX ? w.globals.seriesX[index] : null;
+            var avg = perfSeriesAverage(series, seriesX, window.perfSelectedRange);
+            if (avg === null) return seriesName;
+            return seriesName + ' · avg ' + perfFormatAverage(avg);
+        } catch (e) {
+            return seriesName;
+        }
+    }
+
+    function perfRefreshChartLegends() {
+        if (perfDragSelection) {
+            perfLegendTimer = setTimeout(perfRefreshChartLegends, 200);
+            return;
+        }
+        Object.keys(window.chartInstances || {}).forEach(function (key) {
+            var chart = window.chartInstances[key];
+            if (!chart || typeof chart.updateOptions !== 'function') return;
+            try {
+                chart.updateOptions({ legend: { formatter: perfCattleLegendFormatter } }, false, false);
+            } catch (e) {
+                console.debug('legend refresh failed', key, e);
+            }
+        });
+    }
+
+    function perfScheduleLegendRefresh() {
+        clearTimeout(perfLegendTimer);
+        perfLegendTimer = setTimeout(perfRefreshChartLegends, 80);
+    }
+
+    function perfTagColor(index) {
+        var colors = ['#1e71df', '#f59f00', '#2fb344', '#d63939', '#ae3ec9', '#0ca678', '#495057'];
+        return colors[index % colors.length];
+    }
+
+    function perfChartAnnotations() {
+        var annotations = { xaxis: [] };
+        var tags = (agentSegmentData && agentSegmentData.tags) || [];
+        tags.forEach(function (tag, index) {
+            var color = perfTagColor(index);
+            var label = {
+                text: tag.label,
+                style: { background: color, color: '#fff', fontSize: '10px' },
+                offsetY: -2
+            };
+            if (tag.type === 'range' && tag.end > tag.start) {
+                annotations.xaxis.push({
+                    x: tag.start,
+                    x2: tag.end,
+                    borderColor: color,
+                    fillColor: color,
+                    opacity: 0.06,
+                    strokeDashArray: 4,
+                    label: label
+                });
+            } else {
+                annotations.xaxis.push({
+                    x: tag.type === 'range' ? tag.start : tag.x,
+                    borderColor: color,
+                    strokeDashArray: 4,
+                    label: label
+                });
+            }
+        });
+        var range = window.perfSelectedRange;
+        if (range) {
+            annotations.xaxis.push({
+                x: range.start,
+                x2: range.end,
+                borderColor: '#1e71df',
+                fillColor: '#1e71df',
+                opacity: 0.14,
+                strokeDashArray: 0,
+                label: {
+                    text: range.label || uiText('区间', 'Range'),
+                    style: { background: '#1e71df', color: '#fff', fontSize: '10px' },
+                    offsetY: -18
+                }
+            });
+        }
+        return annotations;
+    }
+
+    function perfApplyChartAnnotations() {
+        var annotations = perfChartAnnotations();
+        Object.keys(window.chartInstances || {}).forEach(function (key) {
+            var chart = window.chartInstances[key];
+            if (!chart || typeof chart.updateOptions !== 'function') return;
+            try {
+                chart.updateOptions({ annotations: annotations }, false, false);
+            } catch (e) {
+                console.debug('annotations update failed', key, e);
+            }
+        });
+    }
+
+    function perfClampRange(start, end) {
+        start = Number(start);
+        end = Number(end);
+        if (!isFinite(start) || !isFinite(end) || end <= start) return null;
+        if (reportTimeRange && reportTimeRange.max > reportTimeRange.min) {
+            start = Math.max(start, reportTimeRange.min);
+            end = Math.min(end, reportTimeRange.max);
+        }
+        if (end <= start + 0.01) return null;
+        return {
+            start: Math.round(start * 1000) / 1000,
+            end: Math.round(end * 1000) / 1000
+        };
+    }
+
+    function perfRangeText(range) {
+        var text = Number(range.start).toFixed(2) + 's – ' + Number(range.end).toFixed(2) + 's';
+        if (range.label) text += ' · ' + range.label;
+        return text;
+    }
+
+    function perfRenderSelectedRange() {
+        var range = window.perfSelectedRange;
+        $('#selected-range-label').text(
+            range ? uiText('当前区间: ', 'Range: ') + perfRangeText(range) : ''
+        );
+    }
+
+    function perfFindMatchingSegment(range) {
+        if (!range || !agentSegmentData || !agentSegmentData.segments) return null;
+        var match = null;
+        agentSegmentData.segments.forEach(function (segment) {
+            if (match) return;
+            if (Math.abs(Number(segment.start) - range.start) < 0.01
+                && Math.abs(Number(segment.end) - range.end) < 0.01) {
+                match = segment;
+            }
+        });
+        return match;
+    }
+
+    function perfSyncAgentSegmentSelect() {
+        var select = $('#agent-segment');
+        if (!select.length) return;
+        select.find('option[data-custom="1"]').remove();
+        var range = window.perfSelectedRange;
+        perfSuppressAgentSegmentChange = true;
+        if (!range) {
+            select.val('');
+            perfSuppressAgentSegmentChange = false;
+            return;
+        }
+        var found = null;
+        select.find('option').each(function () {
+            if (found) return;
+            var value = this.value;
+            if (!value) return;
+            var parts = value.split(',');
+            if (parts.length !== 2) return;
+            if (Math.abs(parseFloat(parts[0]) - range.start) < 0.01
+                && Math.abs(parseFloat(parts[1]) - range.end) < 0.01) {
+                found = value;
+            }
+        });
+        if (!found) {
+            found = range.start + ',' + range.end;
+            var label = range.label || uiText('自定义区间', 'Custom range');
+            select.append(
+                $('<option></option>')
+                    .attr('value', found)
+                    .attr('data-label', label)
+                    .attr('data-custom', '1')
+                    .text(label + ' (' + Number(range.start).toFixed(2) + 's – '
+                        + Number(range.end).toFixed(2) + 's)')
+            );
+        }
+        select.val(found);
+        perfSuppressAgentSegmentChange = false;
+    }
+
+    function perfSyncTagSelectors() {
+        var range = window.perfSelectedRange;
+        var tags = (agentSegmentData && agentSegmentData.tags) || [];
+        var startSelect = $('#segment-start-tag');
+        var endSelect = $('#segment-end-tag');
+        var startValue = '';
+        var endValue = '';
+        if (range && tags.length) {
+            tags.forEach(function (tag) {
+                var start = tag.type === 'range' ? tag.start : tag.x;
+                var end = tag.type === 'range' ? tag.end : tag.x;
+                if (startValue === '' && Math.abs(Number(start) - range.start) < 0.05) {
+                    startValue = String(tag.index);
+                }
+                if (endValue === '' && Math.abs(Number(end) - range.end) < 0.05) {
+                    endValue = String(tag.index);
+                }
+            });
+        }
+        startSelect.val(startValue);
+        endSelect.val(endValue);
+    }
+
+    function perfHighlightSegmentRows() {
+        var range = window.perfSelectedRange;
+        var rows = $('#segment-table-body tr[data-start]');
+        rows.removeClass('table-active');
+        if (!range) return;
+        rows.each(function () {
+            var start = parseFloat($(this).attr('data-start'));
+            var end = parseFloat($(this).attr('data-end'));
+            if (Math.abs(start - range.start) < 0.01 && Math.abs(end - range.end) < 0.01) {
+                $(this).addClass('table-active');
+            }
+        });
+    }
+
+    function perfRenderSelectedIntervalSummary(data, range) {
+        var container = $('#selected-range-summary');
+        var columns = data.columns || [];
+        var display = data.display || {};
+        var tiles = [];
+        columns.forEach(function (column) {
+            var value = display[column.metric];
+            if (value === undefined || value === null || value === '-') return;
+            tiles.push(
+                '<div class="col-6 col-md-4 col-xl-3">'
+                + '<div class="border rounded p-2 h-100">'
+                + '<div class="text-muted small">' + agentEscapeHtml(column.label) + '</div>'
+                + '<div class="fw-bold">' + agentEscapeHtml(value) + '</div>'
+                + '</div></div>'
+            );
+        });
+        var title = uiText('区间平均值: ', 'Range average: ')
+            + Number(range.start).toFixed(2) + 's – ' + Number(range.end).toFixed(2) + 's';
+        if (range.label || data.label) {
+            title += ' · ' + agentEscapeHtml(range.label || data.label);
+        }
+        var html = '<div class="fw-bold mb-2">' + title + '</div>';
+        if (!tiles.length) {
+            html += '<div class="text-muted">'
+                + uiText('没有可用的区间指标。', 'No metrics available for this range.')
+                + '</div>';
+        } else {
+            html += '<div class="row g-2">' + tiles.join('') + '</div>';
+        }
+        container.show().html(html);
+    }
+
+    function perfLoadSelectedIntervalSummary() {
+        var container = $('#selected-range-summary');
+        var range = window.perfSelectedRange;
+        if (!range) {
+            container.hide().empty();
+            return;
+        }
+        var expected = range.start + ',' + range.end;
+        var params = new URLSearchParams();
+        params.set('scene', agentScene);
+        params.set('start', range.start);
+        params.set('end', range.end);
+        if (range.label) params.set('segment_label', range.label);
+        container.show().html(
+            '<div class="text-muted">'
+            + uiText('正在计算区间平均值...', 'Calculating range averages...')
+            + '</div>'
+        );
+        fetch('/apm/agent/interval?' + params.toString())
+            .then(function (response) { return response.json(); })
+            .then(function (data) {
+                if (!window.perfSelectedRange) return;
+                if ((window.perfSelectedRange.start + ',' + window.perfSelectedRange.end) !== expected) return;
+                if (!data || data.status === 0) {
+                    container.html(
+                        '<div class="text-danger">'
+                        + agentEscapeHtml((data && data.msg)
+                            || uiText('区间指标计算失败', 'Failed to calculate range metrics'))
+                        + '</div>'
+                    );
+                    return;
+                }
+                perfRenderSelectedIntervalSummary(data, range);
+            })
+            .catch(function (error) {
+                if (!window.perfSelectedRange) return;
+                if ((window.perfSelectedRange.start + ',' + window.perfSelectedRange.end) !== expected) return;
+                container.html(
+                    '<div class="text-danger">' + agentEscapeHtml(String(error)) + '</div>'
+                );
+            });
+    }
+
+    function setSelectedRange(start, end, label, source) {
+        var clamped = perfClampRange(start, end);
+        if (!clamped) return;
+        if (!label) {
+            var matching = perfFindMatchingSegment(clamped);
+            if (matching) label = matching.label;
+        }
+        window.perfSelectedRange = {
+            start: clamped.start,
+            end: clamped.end,
+            label: label || null,
+            source: source || null
+        };
+        perfRenderSelectedRange();
+        perfSyncAgentSegmentSelect();
+        perfSyncTagSelectors();
+        perfHighlightSegmentRows();
+        perfApplyChartAnnotations();
+        perfScheduleLegendRefresh();
+        perfLoadSelectedIntervalSummary();
+    }
+
+    function clearSelectedRange() {
+        window.perfSelectedRange = null;
+        perfRenderSelectedRange();
+        $('#selected-range-summary').hide().empty();
+        perfSuppressAgentSegmentChange = true;
+        $('#agent-segment').find('option[data-custom="1"]').remove();
+        $('#agent-segment').val('');
+        perfSuppressAgentSegmentChange = false;
+        $('#segment-start-tag').val('');
+        $('#segment-end-tag').val('');
+        $('#segment-table-body tr').removeClass('table-active');
+        perfApplyChartAnnotations();
+        perfScheduleLegendRefresh();
+    }
+
+    var perfDragSelection = null;
+
+    function perfChartAtTarget(target) {
+        var canvas = target && target.closest ? target.closest('.apexcharts-canvas') : null;
+        if (!canvas) return null;
+        var charts = window.chartInstances || {};
+        for (var key in charts) {
+            if (!Object.prototype.hasOwnProperty.call(charts, key)) continue;
+            var chart = charts[key];
+            if (!chart || !chart.el) continue;
+            if (chart.el === canvas || chart.el.contains(canvas)) return chart;
+        }
+        return null;
+    }
+
+    function perfUpdateChartSelectionOverlay() {
+        var drag = perfDragSelection;
+        if (!drag) return;
+        var left = Math.min(drag.startX, drag.currentX);
+        var right = Math.max(drag.startX, drag.currentX);
+        var chartRect = drag.chart.el.getBoundingClientRect();
+        drag.overlay.style.left = (left - chartRect.left) + 'px';
+        drag.overlay.style.width = Math.max(0, right - left) + 'px';
+    }
+
+    function perfStartChartSelection(e) {
+        if (e.button !== 0) return;
+        var chart = perfChartAtTarget(e.target);
+        if (!chart) return;
+        var grid = chart.el.querySelector('.apexcharts-grid');
+        if (!grid) return;
+        var rect = grid.getBoundingClientRect();
+        if (e.clientX < rect.left || e.clientX > rect.right
+            || e.clientY < rect.top || e.clientY > rect.bottom) return;
+        e.preventDefault();
+        if (getComputedStyle(chart.el).position === 'static') {
+            chart.el.style.position = 'relative';
+        }
+        var chartRect = chart.el.getBoundingClientRect();
+        var overlay = document.createElement('div');
+        overlay.className = 'perf-chart-selection-overlay';
+        overlay.style.cssText = 'position:absolute;top:' + (rect.top - chartRect.top)
+            + 'px;height:' + rect.height
+            + 'px;background:rgba(30,113,223,0.14);border:1px dashed #1e71df;'
+            + 'pointer-events:none;z-index:60;display:block;';
+        chart.el.appendChild(overlay);
+        perfDragSelection = {
+            chart: chart,
+            gridRect: rect,
+            startX: e.clientX,
+            currentX: e.clientX,
+            overlay: overlay
+        };
+        perfUpdateChartSelectionOverlay();
+    }
+
+    function perfMoveChartSelection(e) {
+        var drag = perfDragSelection;
+        if (!drag) return;
+        drag.currentX = Math.max(
+            drag.gridRect.left,
+            Math.min(drag.gridRect.right, e.clientX)
+        );
+        perfUpdateChartSelectionOverlay();
+    }
+
+    function perfFinishChartSelection(e) {
+        var drag = perfDragSelection;
+        perfDragSelection = null;
+        if (!drag) return;
+        if (e && typeof e.clientX === 'number') {
+            drag.currentX = Math.max(
+                drag.gridRect.left,
+                Math.min(drag.gridRect.right, e.clientX)
+            );
+        }
+        var rect = drag.gridRect;
+        var left = Math.min(drag.startX, drag.currentX);
+        var right = Math.max(drag.startX, drag.currentX);
+        if (drag.overlay && drag.overlay.parentNode) {
+            drag.overlay.parentNode.removeChild(drag.overlay);
+        }
+        if (right - left < 4) return;
+        var bounds = window.getChartPlotBounds(drag.chart);
+        if (!bounds || !(rect.width > 0)) return;
+        var minX = isFinite(bounds.minX) ? bounds.minX : reportTimeRange.min;
+        var maxX = isFinite(bounds.maxX) ? bounds.maxX : reportTimeRange.max;
+        if (!(maxX > minX)) return;
+        var start = minX + ((left - rect.left) / rect.width) * (maxX - minX);
+        var end = minX + ((right - rect.left) / rect.width) * (maxX - minX);
+        setSelectedRange(start, end, null, 'chart');
+    }
+
+    function populateTagRangeSelectors(tags) {
+        var startSelect = $('#segment-start-tag');
+        var endSelect = $('#segment-end-tag');
+        var options = ['<option value=""></option>'];
+        (tags || []).forEach(function (tag) {
+            var time = tag.type === 'range'
+                ? Number(tag.start).toFixed(2) + '–' + Number(tag.end).toFixed(2) + 's'
+                : Number(tag.x).toFixed(2) + 's';
+            options.push(
+                '<option value="' + tag.index + '">'
+                + agentEscapeHtml(tag.label) + ' @ ' + time + '</option>'
+            );
+        });
+        startSelect.html(options.join(''));
+        endSelect.html(options.join(''));
+        var disabled = !tags || !tags.length;
+        startSelect.prop('disabled', disabled);
+        endSelect.prop('disabled', disabled);
+    }
+
+    function applyTagRange() {
+        var tags = (agentSegmentData && agentSegmentData.tags) || [];
+        var startIndex = parseInt($('#segment-start-tag').val(), 10);
+        var endIndex = parseInt($('#segment-end-tag').val(), 10);
+        if (isNaN(startIndex) || isNaN(endIndex)) {
+            SwalFire('warning', uiText('请选择起点和终点标签', 'Select start and end tags'), '', 1800);
+            return;
+        }
+        var startTag = tags.find(function (tag) { return tag.index === startIndex; });
+        var endTag = tags.find(function (tag) { return tag.index === endIndex; });
+        if (!startTag || !endTag) return;
+        if (startIndex === endIndex) {
+            if (startTag.type !== 'range' || startTag.end <= startTag.start) {
+                SwalFire(
+                    'warning',
+                    uiText('同一个标签只能用于带起止时间的区段标签', 'The same tag can only be used for a range tag'),
+                    '',
+                    2200
+                );
+                return;
+            }
+            setSelectedRange(startTag.start, startTag.end, startTag.label, 'tags');
+            return;
+        }
+        var start = startTag.type === 'range' ? startTag.start : startTag.x;
+        var end = endTag.type === 'range' ? endTag.end : endTag.x;
+        if (end <= start) {
+            SwalFire('warning', uiText('终点必须晚于起点', 'End tag must be after start tag'), '', 1800);
+            return;
+        }
+        var label = startTag.label + ' → ' + endTag.label;
+        setSelectedRange(start, end, label, 'tags');
+    }
+
+    function setAgentBusy(busy) {
+        $('#agent-rules-button, #agent-llm-button').prop('disabled', busy);
+        if (busy) {
+            $('#agent-analysis-status').text(uiText('正在分析，请稍候...', 'Analyzing, please wait...'));
+        }
+    }
+
+    function setAgentStatus(text, isError) {
+        $('#agent-analysis-status')
+            .text(text || '')
+            .toggleClass('text-danger', !!isError)
+            .toggleClass('text-muted', !isError);
+    }
+
+    function agentSegmentOptionValue(start, end) {
+        return String(start) + ',' + String(end);
+    }
+
+    function applyInitialAgentSegment() {
+        var start = $('#agent-analysis-card').attr('data-segment-start');
+        var end = $('#agent-analysis-card').attr('data-segment-end');
+        if (start === undefined || start === '' || end === undefined || end === '') {
+            return;
+        }
+        var value = agentSegmentOptionValue(Number(start), Number(end));
+        if ($('#agent-segment option[value="' + value + '"]').length) {
+            $('#agent-segment').val(value);
+        }
+    }
+
+    function populateAgentSegmentSelect(segments) {
+        var select = $('#agent-segment');
+        var current = select.val();
+        var options = ['<option value="">' + uiText('全场景', 'Whole scene') + '</option>'];
+        (segments || []).forEach(function (segment) {
+            options.push(
+                '<option value="' + agentSegmentOptionValue(segment.start, segment.end)
+                + '" data-label="' + agentEscapeHtml(segment.label) + '">'
+                + agentEscapeHtml(segment.label)
+                + ' (' + Number(segment.duration).toFixed(2) + 's)</option>'
+            );
+        });
+        select.html(options.join(''));
+        if (current && select.find('option[value="' + current + '"]').length) {
+            select.val(current);
+        } else {
+            applyInitialAgentSegment();
+        }
+    }
+
+    function renderAgentSegments(data) {
+        var tags = data.tags || [];
+        var segments = data.segments || [];
+        $('#tag-segments-card').show();
+        populateTagRangeSelectors(tags);
+        $('#tag-segments-meta').text(
+            tags.length + uiText(' 个标签 / ', ' tags / ')
+            + segments.length + uiText(' 个区段', ' segments')
+        );
+        $('#tag-list').html(tags.map(function (tag) {
+            var timeText;
+            if (tag.type === 'range') {
+                timeText = Number(tag.start).toFixed(2) + '–'
+                    + (tag.open ? '…' : Number(tag.end).toFixed(2)) + 's';
+            } else {
+                timeText = Number(tag.x).toFixed(2) + 's';
+            }
+            var rangeClass = tag.type === 'range' && tag.end > tag.start ? ' tag-range-badge' : '';
+            return '<span class="badge bg-blue-lt me-1' + rangeClass
+                + '" data-tag-index="' + tag.index + '">'
+                + agentEscapeHtml(tag.label) + ' @ ' + timeText + '</span>';
+        }).join(''));
+        if (!tags.length) {
+            $('#tag-list').empty();
+            $('#segment-table-wrap').hide();
+            $('#segment-empty').hide();
+            $('#tag-empty')
+                .text(uiText(
+                    '当前采集没有标签，仍可在图表上拖动选择区间。',
+                    'This capture has no tags; you can still drag on a chart to select a range.'
+                ))
+                .show();
+            perfApplyChartAnnotations();
+            return;
+        }
+        $('#tag-empty').hide();
+        if (!segments.length) {
+            $('#segment-table-wrap').hide();
+            $('#segment-empty').show();
+            perfApplyChartAnnotations();
+            return;
+        }
+        $('#segment-empty').hide();
+        $('#segment-table-wrap').show();
+        var columns = data.columns || [];
+        var head = '<tr><th>' + uiText('区段', 'Segment') + '</th><th>'
+            + uiText('时长', 'Duration') + '</th>';
+        columns.forEach(function (column) {
+            head += '<th>' + agentEscapeHtml(column.label) + '</th>';
+        });
+        head += '</tr>';
+        $('#segment-table-head').html(head);
+        $('#segment-table-body').html(segments.map(function (segment) {
+            var row = '<tr class="segment-row" data-start="' + segment.start
+                + '" data-end="' + segment.end
+                + '" data-label="' + agentEscapeHtml(segment.label) + '">'
+                + '<td>' + agentEscapeHtml(segment.label) + '</td>'
+                + '<td>' + Number(segment.duration).toFixed(2) + 's</td>';
+            columns.forEach(function (column) {
+                row += '<td>' + agentEscapeHtml((segment.display || {})[column.metric] || '-') + '</td>';
+            });
+            return row + '</tr>';
+        }).join(''));
+        perfApplyChartAnnotations();
+        perfSyncTagSelectors();
+        perfHighlightSegmentRows();
+    }
+
+    function loadAgentSegments() {
+        if (!agentScene) {
+            return;
+        }
+        var params = new URLSearchParams();
+        params.set('scene', agentScene);
+        fetch('/apm/agent/segments?' + params.toString())
+            .then(function (response) { return response.json(); })
+            .then(function (data) {
+                if (!data || data.status === 0) {
+                    $('#tag-segments-card').show();
+                    $('#segment-table-wrap').hide();
+                    $('#segment-empty').hide();
+                    $('#tag-segments-meta').text(uiText('加载失败', 'Load failed'));
+                    $('#tag-empty')
+                        .text(uiText('标签与区段加载失败。', 'Failed to load tags and segments.'))
+                        .show();
+                    return;
+                }
+                agentSegmentData = data;
+                renderAgentSegments(data);
+                populateAgentSegmentSelect(data.segments || []);
+                var start = $('#agent-analysis-card').attr('data-segment-start');
+                var end = $('#agent-analysis-card').attr('data-segment-end');
+                var label = $('#agent-analysis-card').attr('data-segment-label');
+                if (start !== undefined && start !== '' && end !== undefined && end !== '') {
+                    setSelectedRange(Number(start), Number(end), label || null, 'initial');
+                }
+            })
+            .catch(function () {
+                $('#tag-segments-card').show();
+                $('#segment-table-wrap').hide();
+                $('#segment-empty').hide();
+                $('#tag-segments-meta').text(uiText('加载失败', 'Load failed'));
+                $('#tag-empty')
+                    .text(uiText('标签与区段加载失败。', 'Failed to load tags and segments.'))
+                    .show();
+            });
+    }
+
+    function renderAgentResult(data) {
+        if (!data || data.status === 0) {
+            setAgentStatus((data && data.msg) || uiText('分析失败', 'Analysis failed'), true);
+            return;
+        }
+        var html = data.report_html || ('<pre class="agent-markdown">' + agentEscapeHtml(data.report) + '</pre>');
+        $('#agent-analysis-report').html(html);
+        var meta = [];
+        meta.push(data.mode === 'llm' ? 'DeepSeek' : uiText('本地规则', 'Local rules'));
+        if (data.model) meta.push(data.model);
+        if (data.segment_label) meta.push(data.segment_label);
+        if (data.target_fps) meta.push(uiText('目标 ', 'Target ') + data.target_fps + ' FPS');
+        if (data.created_at) meta.push(data.created_at);
+        if (data.cached) meta.push(uiText('缓存', 'cached'));
+        if (data.fallback) meta.push(uiText('已回退本地规则', 'local fallback'));
+        $('#agent-analysis-meta').text(meta.join(' · '));
+        $('#agent-analysis-download').show();
+        if (data.start !== null && data.start !== undefined && data.end !== null && data.end !== undefined) {
+            $('#agent-analysis-card').attr('data-segment-start', data.start);
+            $('#agent-analysis-card').attr('data-segment-end', data.end);
+        } else {
+            $('#agent-analysis-card').attr('data-segment-start', '');
+            $('#agent-analysis-card').attr('data-segment-end', '');
+        }
+        applyInitialAgentSegment();
+        var status = data.fallback ? (data.fallback_reason || '') : uiText('完成', 'Done');
+        setAgentStatus(status, !!data.fallback);
+    }
+
+    function agentPollJob(jobId, attempts) {
+        attempts = attempts || 0;
+        if (attempts > 400) {
+            setAgentBusy(false);
+            setAgentStatus(uiText('分析超时', 'Analysis timed out'), true);
+            return;
+        }
+        fetch('/apm/agent/jobs/' + encodeURIComponent(jobId))
+            .then(function (response) { return response.json(); })
+            .then(function (data) {
+                if (!data || !data.status) {
+                    setAgentBusy(false);
+                    setAgentStatus((data && data.msg) || uiText('查询任务失败', 'Job lookup failed'), true);
+                    return;
+                }
+                var job = data.job || {};
+                if (job.state === 'done') {
+                    setAgentBusy(false);
+                    renderAgentResult(job.result || {});
+                } else if (job.state === 'error') {
+                    setAgentBusy(false);
+                    setAgentStatus(job.error || uiText('分析失败', 'Analysis failed'), true);
+                } else {
+                    setAgentStatus(uiText('正在调用 DeepSeek...', 'Calling DeepSeek...'));
+                    setTimeout(function () { agentPollJob(jobId, attempts + 1); }, 1500);
+                }
+            })
+            .catch(function (error) {
+                setAgentBusy(false);
+                setAgentStatus(String(error), true);
+            });
+    }
+
+    function runAgentAnalysis(mode) {
+        if (!agentScene) {
+            SwalFire('error', uiText('请选择场景', 'Scene is empty'), '', 2000);
+            return;
+        }
+        setAgentBusy(true);
+        setAgentStatus(uiText('正在分析...', 'Analyzing...'));
+        var payload = {
+            scene: agentScene,
+            mode: mode,
+            target_fps: $('#agent-target-fps').val(),
+            force: false
+        };
+        var segmentValue = $('#agent-segment').val();
+        if (segmentValue) {
+            var parts = segmentValue.split(',');
+            if (parts.length === 2) {
+                payload.start = Number(parts[0]);
+                payload.end = Number(parts[1]);
+                payload.segment_label = $('#agent-segment option:selected').attr('data-label') || '';
+            }
+        }
+        fetch('/apm/agent/analyze', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        })
+            .then(function (response) { return response.json(); })
+            .then(function (data) {
+                if (!data || data.status === 0) {
+                    setAgentBusy(false);
+                    setAgentStatus((data && data.msg) || uiText('分析失败', 'Analysis failed'), true);
+                    return;
+                }
+                if (data.job_id) {
+                    agentPollJob(data.job_id, 0);
+                    return;
+                }
+                setAgentBusy(false);
+                renderAgentResult(data);
+            })
+            .catch(function (error) {
+                setAgentBusy(false);
+                setAgentStatus(String(error), true);
+            });
+    }
+
+    function downloadAgentAnalysis() {
+        if (!agentScene) return;
+        window.location.href = '/apm/agent/download?scene=' + encodeURIComponent(agentScene);
+    }
+
+    function openAgentSettings() {
+        fetch('/apm/agent/config')
+            .then(function (response) { return response.json(); })
+            .then(function (data) {
+                if (!data || !data.status) {
+                    SwalFire('error', uiText('读取设置失败', 'Cannot load settings'), (data && data.msg) || '', 2500);
+                    return;
+                }
+                var config = data.config || {};
+                $('#agent-base-url').val(config.base_url || '');
+                $('#agent-model').val(config.model || '');
+                $('#agent-api-key').val('');
+                $('#agent-key-status').text(
+                    config.has_key
+                        ? uiText('已保存 Key: ', 'Saved key: ') + (config.key_hint || '')
+                        : uiText('尚未配置 Key', 'No key configured')
+                );
+                $('#agent-settings-modal').modal('show');
+            })
+            .catch(function (error) { SwalFire('error', uiText('读取设置失败', 'Cannot load settings'), String(error), 2500); });
+    }
+
+    function saveAgentSettings() {
+        var payload = {
+            base_url: $('#agent-base-url').val(),
+            model: $('#agent-model').val()
+        };
+        var apiKey = $('#agent-api-key').val().trim();
+        if (apiKey) payload.api_key = apiKey;
+        fetch('/apm/agent/config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        })
+            .then(function (response) { return response.json(); })
+            .then(function (data) {
+                if (!data || !data.status) {
+                    SwalFire('error', uiText('保存失败', 'Save failed'), (data && data.msg) || '', 2500);
+                    return;
+                }
+                $('#agent-settings-modal').modal('hide');
+                setAgentStatus(uiText('AI 设置已保存', 'AI settings saved'), false);
+            })
+            .catch(function (error) { SwalFire('error', uiText('保存失败', 'Save failed'), String(error), 2500); });
+    }
+
+    function clearAgentApiKey() {
+        if (!confirm(uiText('确认清除已保存的 API Key？', 'Clear the saved API key?'))) return;
+        fetch('/apm/agent/config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ clear_api_key: true })
+        })
+            .then(function (response) { return response.json(); })
+            .then(function (data) {
+                if (data && data.status) {
+                    $('#agent-api-key').val('');
+                    $('#agent-key-status').text(uiText('尚未配置 Key', 'No key configured'));
+                    setAgentStatus(uiText('API Key 已清除', 'API key cleared'), false);
+                } else {
+                    SwalFire('error', uiText('清除失败', 'Clear failed'), (data && data.msg) || '', 2500);
+                }
+            });
+    }
+
     $(document).ready(function() {
         chartsClick()
         initCpuCharts()
@@ -1715,6 +2742,7 @@
         initUnityCorrelationCharts()
         initUnityHotspots()
         initUnityCaptures()
+        loadAgentSegments()
         if('{{ apm_data.thermal_flag }}' == 'True' ){
             initThermalCharts()
         }
@@ -1728,6 +2756,40 @@
         if('{{ apm_data.disk_flag }}' == 'True' ){
             initDiskCharts()
         }
+        $('#agent-segment').on('change', function () {
+            if (perfSuppressAgentSegmentChange) return;
+            var value = $(this).val();
+            if (!value) {
+                clearSelectedRange();
+                return;
+            }
+            var parts = value.split(',');
+            if (parts.length !== 2) return;
+            var start = Number(parts[0]);
+            var end = Number(parts[1]);
+            if (!isFinite(start) || !isFinite(end)) return;
+            var label = $(this).find('option:selected').attr('data-label') || null;
+            setSelectedRange(start, end, label, 'agentSegment');
+        });
+        $('#segment-table-body').on('click', 'tr.segment-row', function () {
+            setSelectedRange(
+                parseFloat($(this).attr('data-start')),
+                parseFloat($(this).attr('data-end')),
+                $(this).attr('data-label') || null,
+                'segmentRow'
+            );
+        });
+        $('#tag-list').on('click', '.tag-range-badge', function () {
+            var index = parseInt($(this).attr('data-tag-index'), 10);
+            var tags = (agentSegmentData && agentSegmentData.tags) || [];
+            var tag = tags.find(function (item) { return item.index === index; });
+            if (tag && tag.type === 'range' && tag.end > tag.start) {
+                setSelectedRange(tag.start, tag.end, tag.label, 'tagBadge');
+            }
+        });
+        $(document).on('mousedown', perfStartChartSelection);
+        $(document).on('mousemove', perfMoveChartSelection);
+        $(document).on('mouseup', perfFinishChartSelection);
     });
     
     function chartsClick(){
@@ -1900,6 +2962,11 @@
                 zoom: { enabled: false },
                 selection: { enabled: false }
             },
+            legend: {
+                show: true,
+                showForSingleSeries: true,
+                formatter: perfCattleLegendFormatter
+            },
             dataLabels: { enabled: dataLabels },
             fill: { opacity: 1 },
             stroke: {
@@ -1913,6 +2980,7 @@
                 strokeDashArray: 4
             },
             xaxis: xaxisOptions,
+            annotations: { xaxis: [] },
             tooltip: { enabled: false }
         };
     }
@@ -2183,6 +3251,18 @@
                     name: 'Shaders Busy (%)',
                     data: charts['shaders_busy_pct'] || []
                 }, {
+                    name: 'Linear Filtered (%)',
+                    data: charts['linear_filtered_pct'] || []
+                }, {
+                    name: 'Nearest Filtered (%)',
+                    data: charts['nearest_filtered_pct'] || []
+                }, {
+                    name: 'Time Shading Fragments (%)',
+                    data: charts['time_shading_fragments_pct'] || []
+                }, {
+                    name: 'Time Shading Vertices (%)',
+                    data: charts['time_shading_vertices_pct'] || []
+                }, {
                     name: 'Shaders Stalled (%)',
                     data: charts['shaders_stalled_pct'] || []
                 }, {
@@ -2210,6 +3290,35 @@
                     name: 'Texture Pipes Busy (%)',
                     data: charts['texture_pipes_busy_pct'] || []
                 }];
+                var geometryOptions = options('line');
+                geometryOptions.yaxis = [
+                    { seriesName: ['Submitted Triangles/s', 'Rasterized Triangles/s', 'LRZ Prims Killed/s'], min: 0, title: { text: 'Triangles / s' } },
+                    { seriesName: ['LRZ Pixel Killed (%)'], opposite: true, min: 0, max: 100, title: { text: '%' } }
+                ];
+                if (!window.chartInstances.gpu_geometry_counters) {
+                    var geometryChart = new ApexCharts(
+                        document.querySelector("#chart-gpu-geometry-counters"), geometryOptions
+                    );
+                    geometryChart.render();
+                    window.chartInstances.gpu_geometry_counters = geometryChart;
+                }
+                var geometrySeries = [{
+                    name: 'Submitted Triangles/s',
+                    data: charts['submitted_prims_per_sec'] || []
+                }, {
+                    name: 'Rasterized Triangles/s',
+                    data: charts['rasterized_prims_per_sec'] || []
+                }, {
+                    name: 'LRZ Prims Killed/s',
+                    data: charts['lrz_prims_killed_per_sec'] || []
+                }, {
+                    name: 'LRZ Pixel Killed (%)',
+                    data: charts['lrz_pixel_killed_pct'] || []
+                }];
+                var hasGeometry = hasChartData(geometrySeries);
+                $('.gpu-geometry-counters-card').toggle(hasGeometry);
+                if (hasGeometry) window.chartInstances.gpu_geometry_counters.updateSeries(geometrySeries);
+                else window.chartInstances.gpu_geometry_counters.updateSeries([]);
                 var cacheSeries = [{
                     name: 'Image Read L2 Hit (%)',
                     data: charts['image_read_l2_hit_pct'] || []
@@ -2267,7 +3376,7 @@
                 $('#gpu-counters-summary').text(
                     'GPU: ' + showPct('gpu_util_pct')
                     + ' | Bus: ' + showPct('gpu_bus_busy_pct')
-                    + ' | Freq: ' + show('gpu_freq_mhz') + ' MHz'
+                    + ' | Freq: ' + show('gpu_freq_mhz') + '/' + show('gpu_max_freq_mhz') + ' MHz'
                     + ' | SP Read: ' + show('sp_mem_read_mbps') + ' MB/s'
                     + ' | Tex Read: ' + show('texture_mem_read_mbps') + ' MB/s'
                     + ' | Vertex Read: ' + show('vertex_mem_read_mbps') + ' MB/s'

@@ -46,6 +46,16 @@ pip install -i  https://mirrors.ustc.edu.cn/pypi/web/simple -U perfcattle
 
 💡 如果你的网络无法通过 [pip install -U perfcattle] 下载, 可以尝试使用镜像下载，但是可能不是最新版本.
 
+### 可选 AI 分析依赖
+
+本地规则分析不需要额外依赖。如需启用可选的 DeepSeek 报告，可安装 `agent` 扩展（或自行安装 `langchain-core` / `langchain-openai`）：
+
+```shell
+pip install -U "perfcattle[agent]"
+```
+
+重启后在分析页的 **AI 设置** 中配置 Base URL、API Key 和模型。推理型模型（如 `deepseek-v4-pro`）响应可能较慢；如果服务端提供 `deepseek-flash`，建议改用它以缩短等待时间。
+
 ## 🚀启动
 
 ### 默认
@@ -144,7 +154,9 @@ target in ['cpu','memory','memory_detail','network','fps','battery','gpu']
   - 🌱2-apps: 使用两台配置相同的设备测试两个不同的app。
 * **多报告对比:** 在测试报告页勾选 2–6 份同 App、同平台的正常报告即可进入对比页；摘要表按场景展开，多指标图表拆成独立曲线表，每个场景一条曲线。对比页与对比导出覆盖 Unity/GPU 的全部已采集计数器（批处理、渲染线程、GC、Unity/GC/Native 内存、GPU 频率/温度/显存/带宽等），指标清单集中在 `perfcattle/report/metric_catalog.py`，新增采集项只登记一次。
 * **API收集性能数据:** 支持python、API收集性能数据，帮助用户轻松集成在CI/CD流程。
-* **GPU 扩展统计:** 支持 GPU 频率、总线投票、温度、显存与 Adreno 读写带宽。较新的 Adreno（a7xx/a8xx）还会通过硬件计数器采集 Snapdragon Profiler 风格指标：GPU 利用率、总线繁忙度、SP/纹理/顶点内存读取带宽、平均每片元/顶点字节数、L1/L2 缓存命中与缺失、Shader ALU/波次占用、Load-Store 利用率及各类 stall 百分比；计数器图中的 GPU 利用率采用 Snapdragon Profiler 的最大频率归一化口径，主 GPU 使用率图仍是 KGSL 忙时间占比。主 GPU 图仍按 **MB/frame** 展示读写带宽，计数器图按 **MB/s** 展示。
+* **GPU 扩展统计:** 支持 GPU 频率、总线投票、温度、显存与 Adreno 读写带宽。较新的 Adreno（a7xx/a8xx）还会通过硬件计数器采集 Snapdragon Profiler 风格指标：GPU 利用率、总线繁忙度、SP/纹理/顶点内存读取带宽、平均每片元/顶点字节数、L1/L2 缓存命中与缺失、Linear/Nearest Filtered 占比、Time Shading Fragments/Vertices 占比、Shader ALU/波次占用、Load-Store 利用率、各类 stall 百分比，以及图元处理计数器（Pre-clipped Polygons、% Prims Clipped / Trivially Rejected、Average Polygon Area、Average Vertices / Polygon、Reused Vertices、Visible Primitive Bins）。同时输出几何漏斗指标——**Submitted Triangles/s**（TSE 输入图元，即提交三角形）、**Rasterized Triangles/s**（经过 LRZ 剔除后进入光栅化的三角形）和 **LRZ 剔除**（`LRZ Prims Killed/s`、`% LRZ Pixel Killed`）——在独立的“GPU 三角形与 LRZ 剔除”图表、区段统计表和 AI 上下文中展示。计数器图中的 GPU 利用率采用 Snapdragon Profiler 的最大频率归一化口径（`RBBM_STATUS_MASKED`），优先使用 `max_gpuclk`，不可读时使用已知 Adreno 型号的 boost 频率，最后才回退到 always-on GPU 周期计数器；主 GPU 使用率图仍是 KGSL 忙时间占比。主 GPU 图仍按 **MB/frame** 展示读写带宽，计数器图按 **MB/s** 展示。FPS 摘要中同时显示 **1% Low**（最慢 1% FPS 样本的平均值；Unity 逐帧 1% Low 仍保留在 Unity 峰值行）。
+* **AI 性能分析:** 分析页支持本地规则分析，以及可选的 DeepSeek 兼容 LLM 报告，并支持设置目标 FPS。API Key 只保存在本机用户目录（`~/.perfcattle/agent.json`），不会返回给浏览器，也不会写入导出的报告。分析结果按场景缓存；当存在有效分析时，导出的 HTML 报告会自动嵌入。未配置 API Key、缺少 LangChain 依赖或网络失败时，自动回退到本地规则报告。
+* **采集标签与区段分析:** 采集过程中可点击“打点”标记当前时刻，或点击“开始标签 / 结束标签”记录带名称的时间区段；标签写入 `tags.log` 并随场景归档，未结束的区段会自动延伸到采集结束。分析页和导出的 HTML 报告会列出标签，并统计每个带起止时间的区段（若只有点标签，则统计相邻标签之间）的 FPS、GPU、CPU、温度、Shader 与图元指标，并转换为 M/s、GB/s、px 等人类友好单位。分析页图表会标明标签及其区段，可在任意图表上拖动选择区间，或通过起止标签选择区间；选中区间会显示平均值汇总、更新图表图例中的均值，并可直接送入 AI 分析卡片。AI 分析卡片可选择“全场景”或某个区段单独生成报告，区段结果独立缓存。
 * **Unity 采集:** 在 APM 会话中同时录制 Unity Profiler / MemoryProfiler 原始数据；优先使用工程内脚本，未集成时自动回退到 PlayerConnection 协议（已验证 Unity 2022.3，无需改游戏）。原始文件归档在 `report/<scene>/unity/`，测试报告页导出时会与性能数据、离线 JSON 一起打包。
 * **Unity Profiler 离线 JSON:** 导出报告时自动把 `profiler.raw` 转成 JSON（帧耗时、线程耗时、热点 marker、GC 分配、最慢帧调用树），无 Unity 环境也能分析。
 * **对比报告导出:** 对比页可导出 ZIP，内含 `compare.xls` / `compare.json` 对比汇总，以及每份报告的原始 Excel、元信息、Unity Profiler 离线 JSON、`.raw` / `.snapshot` 二进制文件。

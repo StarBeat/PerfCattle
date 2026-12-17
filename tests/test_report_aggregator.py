@@ -64,12 +64,15 @@ class TestAggregator:
             assert result["file_write"] == "2.0MB"
             assert result["totalPassPeak"] == "260MB"
             assert result["frameStability"] == "98.62"
+            # Slowest 1% FPS (min FPS sample when there are only 3 samples).
+            assert result["fpsLow1"] == 58.0
             assert result["thermalCpuAvg"] == "46°C"
             assert result["thermalGpuAvg"] == "44°C"
             assert "file_total" not in result
             assert result["summary_flags"]["battery_level"] is True
             assert result["summary_flags"]["mem_peak"] is True
             assert result["summary_flags"]["frame_stability"] is True
+            assert result["summary_flags"]["fps_low1"] is True
             assert result["summary_flags"]["file_io"] is True
             assert result["summary_flags"]["gpu"] is True
             assert result["summary_flags"]["thermal_cpu_avg"] is True

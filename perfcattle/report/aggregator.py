@@ -85,6 +85,15 @@ class Aggregator:
         score = max(0, 100 - (math.sqrt(variance) / average * 100))
         return self._format_rate(score)
 
+    @staticmethod
+    def _low1_fps(fps_values):
+        """Average of the slowest 1% FPS samples (1% low)."""
+        if not fps_values:
+            return 0
+        ordered = sorted(fps_values)
+        count = max(1, int(round(len(ordered) * 0.01)))
+        return round(sum(ordered[:count]) / float(count), 1)
+
     def _mean_log_text(self, scene, filename, suffix, *, integer=False):
         values = self._values(scene, filename)
         if not values:
@@ -284,8 +293,9 @@ class Aggregator:
         if fps_flag:
             fpsAvg = f"{int(sum(fpsData) / len(fpsData))}FPS"
             frameStability = self._frame_stability_index(fpsData)
+            fpsLow1 = self._low1_fps(fpsData)
         else:
-            fpsAvg, frameStability = 0, 0
+            fpsAvg, frameStability, fpsLow1 = 0, 0, 0
         # Jank is recorded independently of FPS; do not zero it out just
         # because the fps log is empty.
         jankAvg = self._jank_per_minute(jankData, jankLogData) if jank_flag else 0
@@ -372,6 +382,7 @@ class Aggregator:
             "mem_peak": len(totalPassData) > 0,
             "mem_swap": len(swapPassData) > 0,
             "fps": fps_flag,
+            "fps_low1": fps_flag,
             "frame_stability": fps_flag,
             "jank": jank_flag,
             "battery_level": battery_level_flag,
@@ -393,6 +404,7 @@ class Aggregator:
             "totalPassPeak": totalPassPeak,
             "swapPassAvg": swapPassAvg,
             "fps": fpsAvg,
+            "fpsLow1": fpsLow1,
             "frameStability": frameStability,
             "jank": jankAvg,
             "flow_send": flowSend,
@@ -464,8 +476,9 @@ class Aggregator:
         if fps_flag:
             fpsAvg = f"{int(sum(fpsData) / len(fpsData))}FPS"
             frameStability = self._frame_stability_index(fpsData)
+            fpsLow1 = self._low1_fps(fpsData)
         else:
-            fpsAvg, frameStability = 0, 0
+            fpsAvg, frameStability, fpsLow1 = 0, 0, 0
 
         flowSendData = self._values(scene, "upflow.log")
         flowRecvData = self._values(scene, "downflow.log")
@@ -516,6 +529,7 @@ class Aggregator:
             "mem_total": len(totalPassData) > 0,
             "mem_peak": len(totalPassData) > 0,
             "fps": fps_flag,
+            "fps_low1": fps_flag,
             "frame_stability": fps_flag,
             "battery_temp": battery_temp_flag,
             "battery_current": battery_current_flag,
@@ -533,6 +547,7 @@ class Aggregator:
             "nativePassAvg": 0,
             "dalvikPassAvg": 0,
             "fps": fpsAvg,
+            "fpsLow1": fpsLow1,
             "frameStability": frameStability,
             "jank": 0,
             "flow_send": flowSend,

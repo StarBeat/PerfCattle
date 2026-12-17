@@ -7,11 +7,16 @@ import datetime
 import json
 import os
 import statistics
+import threading
 import time
+import uuid
 from logzero import logger
 from perfcattle.core.metrics import MetricQuality, finite_number, plottable_value
 from perfcattle.core.platform import Platform
 from perfcattle.unity import frame_counters
+
+
+_TAGS_LOCK = threading.Lock()
 
 
 class LogIO:
@@ -19,6 +24,7 @@ class LogIO:
 
     # 采集开始时写入的会话标记，报告里所有图表共用它的时钟作为 x=0。
     SESSION_FILE = "apm_session.json"
+    TAGS_FILE = "tags.log"
     MEMORY_DETAIL_LOGS = (
         ("java_heap", "mem_java_heap.log"),
         ("native_heap", "mem_native_heap.log"),
@@ -53,7 +59,10 @@ class LogIO:
 
     def open_file(self, path, mode):
         """以生成器方式逐行读取文件"""
-        with open(path, mode) as f:
+        # Logs are written as UTF-8 (tag labels and report metadata may be
+        # Chinese). On Windows the default locale codec is GBK, so explicitly
+        # use UTF-8 and tolerate a stray legacy byte in very old captures.
+        with open(path, mode, encoding="utf-8", errors="replace") as f:
             for line in f:
                 yield line
 
@@ -75,6 +84,109 @@ class LogIO:
             return
         with open(path, "a+", encoding="utf-8") as file:
             file.write(f"{log_time}={json.dumps(value)}" + "\n")
+
+    def add_tag(self, label="", clock=None):
+        """Append a user tag at the current capture time.
+
+        Tags are written as JSON lines so the label can contain arbitrary
+        text. They land next to the current capture logs and are moved into
+        the scene directory by ``ReportManager.make_report``.
+        """
+        path = os.path.join(self.report_dir, self.TAGS_FILE)
+        with _TAGS_LOCK:
+            count = 0
+            if os.path.exists(path):
+                try:
+                    with open(path, "r", encoding="utf-8") as handle:
+                        count = sum(1 for line in handle if line.strip())
+                except OSError:
+                    count = 0
+            clean = " ".join(str(label or "").split())[:120]
+            if not clean:
+                clean = f"Tag {count + 1}"
+            tag_clock = clock or datetime.datetime.now().strftime("%H:%M:%S.%f")
+            payload = {"label": clean, "clock": tag_clock, "type": "point"}
+            os.makedirs(self.report_dir, exist_ok=True)
+            with open(path, "a", encoding="utf-8") as handle:
+                handle.write(
+                    f"{tag_clock}={json.dumps(payload, ensure_ascii=False, separators=(',', ':'))}\n"
+                )
+        return {"label": clean, "clock": tag_clock, "index": count}
+
+    def start_tag(self, label="", clock=None):
+        """Begin a labelled time range; returns the tag id used to close it."""
+        path = os.path.join(self.report_dir, self.TAGS_FILE)
+        with _TAGS_LOCK:
+            count = 0
+            if os.path.exists(path):
+                try:
+                    with open(path, "r", encoding="utf-8") as handle:
+                        count = sum(1 for line in handle if line.strip())
+                except OSError:
+                    count = 0
+            clean = " ".join(str(label or "").split())[:120]
+            if not clean:
+                clean = f"Tag {count + 1}"
+            tag_clock = clock or datetime.datetime.now().strftime("%H:%M:%S.%f")
+            tag_id = uuid.uuid4().hex
+            payload = {
+                "label": clean,
+                "clock": tag_clock,
+                "type": "start",
+                "tag_id": tag_id,
+            }
+            os.makedirs(self.report_dir, exist_ok=True)
+            with open(path, "a", encoding="utf-8") as handle:
+                handle.write(
+                    f"{tag_clock}={json.dumps(payload, ensure_ascii=False, separators=(',', ':'))}\n"
+                )
+        return {
+            "action": "start",
+            "label": clean,
+            "clock": tag_clock,
+            "tag_id": tag_id,
+        }
+
+    def end_tag(self, tag_id=None, label=None, clock=None):
+        """Close an open labelled time range."""
+        path = os.path.join(self.report_dir, self.TAGS_FILE)
+        with _TAGS_LOCK:
+            records = self._parse_tag_records(path)
+            open_ranges = {}
+            for record in records:
+                if record["type"] == "start":
+                    open_ranges[record["tag_id"]] = record
+                elif record["type"] == "end":
+                    open_ranges.pop(record["tag_id"], None)
+            target = open_ranges.get(tag_id) if tag_id else None
+            if target is None and label:
+                candidates = [
+                    record
+                    for record in open_ranges.values()
+                    if record["label"] == " ".join(str(label).split())[:120]
+                ]
+                target = max(candidates, key=lambda item: item["seconds"]) if candidates else None
+            if target is None and not tag_id and not label:
+                target = max(open_ranges.values(), key=lambda item: item["seconds"]) if open_ranges else None
+            if target is None:
+                raise ValueError("no active tag to end")
+            tag_clock = clock or datetime.datetime.now().strftime("%H:%M:%S.%f")
+            payload = {
+                "label": target["label"],
+                "clock": tag_clock,
+                "type": "end",
+                "tag_id": target["tag_id"],
+            }
+            with open(path, "a", encoding="utf-8") as handle:
+                handle.write(
+                    f"{tag_clock}={json.dumps(payload, ensure_ascii=False, separators=(',', ':'))}\n"
+                )
+        return {
+            "action": "end",
+            "label": target["label"],
+            "clock": tag_clock,
+            "tag_id": target["tag_id"],
+        }
 
     # ------------------------------------------------------ time origin
 
@@ -288,6 +400,191 @@ class LogIO:
             if isinstance(data, dict):
                 points.append((seconds, data))
         return points
+
+    @staticmethod
+    def _format_clock_seconds(seconds):
+        seconds = float(seconds or 0.0) % 86400
+        hour = int(seconds // 3600)
+        minute = int((seconds % 3600) // 60)
+        second = int(seconds % 60)
+        microsecond = int(round((seconds - int(seconds)) * 1_000_000))
+        if microsecond >= 1_000_000:
+            second += 1
+            microsecond -= 1_000_000
+        return f"{hour:02d}:{minute:02d}:{second:02d}.{microsecond:06d}"
+
+    @staticmethod
+    def _parse_tag_records(filepath):
+        records = []
+        if not os.path.exists(filepath):
+            return records
+        try:
+            with open(filepath, "r", encoding="utf-8") as handle:
+                for line in handle:
+                    time_str, sep, payload = line.partition("=")
+                    if not sep:
+                        continue
+                    try:
+                        data = json.loads(payload.strip())
+                        seconds = LogIO._clock_seconds(time_str)
+                    except (ValueError, TypeError):
+                        continue
+                    if not isinstance(data, dict):
+                        continue
+                    label = " ".join(str(data.get("label") or "").split())[:120]
+                    if not label:
+                        label = "Tag"
+                    records.append(
+                        {
+                            "label": label,
+                            "clock": data.get("clock")
+                            or LogIO._format_clock_seconds(seconds),
+                            "seconds": seconds,
+                            "type": data.get("type") or "point",
+                            "tag_id": str(data.get("tag_id") or ""),
+                        }
+                    )
+        except OSError:
+            return []
+        records.sort(key=lambda item: item["seconds"])
+        return records
+
+    def get_tags(self, scene):
+        """Return user tags for a scene with x relative to the scene origin."""
+        filepath = os.path.join(self.report_dir, scene, self.TAGS_FILE)
+        records = self._parse_tag_records(filepath)
+        if not records:
+            return []
+        origin = self.scene_origin(scene)
+        if origin is None:
+            origin = records[0]["seconds"]
+        scene_end = None
+        try:
+            bounds_origin, max_relative = self.scene_bounds(scene)
+            if bounds_origin is not None:
+                scene_end = bounds_origin + float(max_relative or 0.0)
+        except Exception:
+            scene_end = None
+
+        open_ranges = {}
+        raw_tags = []
+        for record in records:
+            if record["type"] == "start":
+                open_ranges[record["tag_id"]] = record
+            elif record["type"] == "end":
+                start = open_ranges.pop(record["tag_id"], None)
+                if start is not None:
+                    raw_tags.append(
+                        {
+                            "type": "range",
+                            "label": start["label"],
+                            "start_seconds": start["seconds"],
+                            "end_seconds": record["seconds"],
+                            "clock": start["clock"],
+                            "end_clock": record["clock"],
+                            "open": False,
+                        }
+                    )
+            else:
+                raw_tags.append(
+                    {
+                        "type": "point",
+                        "label": record["label"],
+                        "start_seconds": record["seconds"],
+                        "end_seconds": record["seconds"],
+                        "clock": record["clock"],
+                        "end_clock": record["clock"],
+                        "open": False,
+                    }
+                )
+        for start in open_ranges.values():
+            end_seconds = (
+                scene_end
+                if scene_end is not None and scene_end >= start["seconds"]
+                else start["seconds"]
+            )
+            raw_tags.append(
+                {
+                    "type": "range",
+                    "label": start["label"],
+                    "start_seconds": start["seconds"],
+                    "end_seconds": end_seconds,
+                    "clock": start["clock"],
+                    "end_clock": None,
+                    "open": True,
+                }
+            )
+        tags = []
+        for index, tag in enumerate(
+            sorted(
+                raw_tags,
+                key=lambda item: (
+                    item["start_seconds"],
+                    item["type"] == "point",
+                    item["label"],
+                ),
+            )
+        ):
+            start_x = round(max(0.0, tag["start_seconds"] - origin), 3)
+            end_x = round(max(0.0, tag["end_seconds"] - origin), 3)
+            tags.append(
+                {
+                    "index": index,
+                    "type": tag["type"],
+                    "label": tag["label"],
+                    "clock": tag["clock"],
+                    "end_clock": tag["end_clock"],
+                    "x": start_x,
+                    "start": start_x,
+                    "end": end_x,
+                    "duration": round(max(0.0, end_x - start_x), 3),
+                    "open": tag["open"],
+                }
+            )
+        return tags
+
+    def get_segments(self, scene):
+        """Return labelled intervals; point-only captures fall back to pairs."""
+        tags = self.get_tags(scene)
+        range_tags = [
+            tag
+            for tag in tags
+            if tag["type"] == "range" and tag["end"] > tag["start"]
+        ]
+        if range_tags:
+            segments = []
+            for tag in range_tags:
+                segments.append(
+                    {
+                        "index": len(segments),
+                        "start": tag["start"],
+                        "end": tag["end"],
+                        "duration": tag["duration"],
+                        "start_label": tag["label"],
+                        "end_label": tag["label"],
+                        "label": tag["label"],
+                    }
+                )
+            return segments
+        point_tags = [tag for tag in tags if tag["type"] == "point"]
+        segments = []
+        for index in range(len(point_tags) - 1):
+            start = point_tags[index]
+            end = point_tags[index + 1]
+            if end["x"] <= start["x"]:
+                continue
+            segments.append(
+                {
+                    "index": len(segments),
+                    "start": start["x"],
+                    "end": end["x"],
+                    "duration": round(end["x"] - start["x"], 3),
+                    "start_label": start["label"],
+                    "end_label": end["label"],
+                    "label": f"{start['label']} → {end['label']}",
+                }
+            )
+        return segments
 
     @staticmethod
     def _structured_value(value):
@@ -1082,6 +1379,5 @@ class LogIO:
     def read_result(self, scene):
         """读取场景的 result.json 配置文件"""
         path = os.path.join(self.report_dir, scene, "result.json")
-        result_json = open(file=path, mode="r").read()
-        result_dict = json.loads(result_json)
-        return result_dict
+        with open(path, "r", encoding="utf-8") as file:
+            return json.load(file)

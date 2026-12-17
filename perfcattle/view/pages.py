@@ -11,6 +11,7 @@ from perfcattle.report.metric_catalog import EXTRA_SECTIONS
 from perfcattle.report.metric_catalog import GPU_METRICS
 from perfcattle.report.metric_catalog import UNITY_METRICS
 from perfcattle.tools.http_utils import Method
+from perfcattle.agent.service import load_cached_analysis
 
 page = Blueprint("page", __name__)
 d = Devices()
@@ -129,6 +130,7 @@ def analysis():
         scene, app=app, platform=platform, model="normal"
     )
     apm_data = {}
+    agent_analysis = None
     time_range = {"min": 0.0, "max": 0.0}
     # Initialize disk variables with defaults to prevent template errors
     initial_disk = []
@@ -147,6 +149,7 @@ def analysis():
                 sum_current_disk = disk[3]
             else:
                 apm_data = f._setiOSPerfs(scene)
+            agent_analysis = load_cached_analysis(scene)
         except ZeroDivisionError:
             pass
         except Exception as e:

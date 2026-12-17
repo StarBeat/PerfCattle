@@ -27,6 +27,14 @@ setuptools.setup(
         "psutil",
         "opencv-python",
     ],
+    extras_require={
+        "agent": [
+            "langchain-core>=1.4.0",
+            "langchain-openai>=1.2.2",
+            "markdown>=3.4",
+            "bleach>=6.0",
+        ]
+    },
     version=__version__,
     long_description=long_description,
     python_requires=">=3.10",

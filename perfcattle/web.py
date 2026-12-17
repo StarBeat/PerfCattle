@@ -18,6 +18,7 @@ from perfcattle.view.report_api import report_api
 from perfcattle.view.tools_api import tools_api
 from perfcattle.view.ios_dependencies_api import ios_dependencies_api
 from perfcattle.view.unity_api import unity_api
+from perfcattle.view.agent_api import agent_api
 from perfcattle.view.pages import DEFAULT_LAN, DEFAULT_PLATFORM
 from perfcattle.view.pages import SUPPORTED_LANS, SUPPORTED_PLATFORMS
 from perfcattle.view.pages import page
@@ -68,6 +69,7 @@ app.register_blueprint(report_api)
 app.register_blueprint(tools_api)
 app.register_blueprint(ios_dependencies_api)
 app.register_blueprint(unity_api)
+app.register_blueprint(agent_api)
 app.register_blueprint(page)
 
 

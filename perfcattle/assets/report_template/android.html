@@ -14,6 +14,13 @@
     <!-- CSS files -->
     <link rel="icon" href="https://cdn.nlark.com/yuque/0/2024/png/153412/1715849982577-44b84a9c-e4d8-46b0-acae-dc46eb2ad2c9.png?x-oss-process=image%2Fformat%2Cwebp">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@latest/dist/css/tabler.min.css">
+    <style>
+        .agent-report { line-height: 1.65; }
+        .agent-report table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; }
+        .agent-report th, .agent-report td { border: 1px solid #d9dee3; padding: 0.4rem 0.55rem; text-align: left; }
+        .agent-report code { padding: 0.1rem 0.25rem; border-radius: 3px; background: #f1f3f5; }
+        .agent-report pre { padding: 0.75rem; background: #f8f9fa; border: 1px solid #e9ecef; overflow-x: auto; }
+    </style>
 </head>
 <body class="Body layout-boxed">
     <div class="page">
@@ -179,6 +186,7 @@
                                             <div class="col">
                                                 <div class="font-weight-medium">FPS</div>
                                                 <div class="text-muted">Avg: {{ fps }}</div>
+                                                <div class="text-muted">1% Low: {{ fps_low1 }}FPS</div>
                                             </div>
                                         </div>
                                     </div>
@@ -703,7 +711,7 @@
                             <div class="card-header">
                                 <div class='card-title'>GPU Counters (Snapdragon Profiler)</div>
                                 <div class="card-actions btn-actions">
-                                    <span class="text-muted">GPU: {{ gpu_stats.get('gpu_util_pct', '-') }}% &nbsp; Bus: {{ gpu_stats.get('gpu_bus_busy_pct', '-') }}% &nbsp; Freq: {{ gpu_stats.get('gpu_freq_mhz', '-') }} MHz &nbsp; SP Read: {{ gpu_stats.get('sp_mem_read_mbps', '-') }} MB/s &nbsp; Tex Read: {{ gpu_stats.get('texture_mem_read_mbps', '-') }} MB/s &nbsp; Vertex Read: {{ gpu_stats.get('vertex_mem_read_mbps', '-') }} MB/s</span>
+                            <span class="text-muted">GPU: {{ gpu_stats.get('gpu_util_pct', '-') }}% &nbsp; Bus: {{ gpu_stats.get('gpu_bus_busy_pct', '-') }}% &nbsp; Freq: {{ gpu_stats.get('gpu_freq_mhz', '-') }}/{{ gpu_stats.get('gpu_max_freq_mhz', '-') }} MHz &nbsp; SP Read: {{ gpu_stats.get('sp_mem_read_mbps', '-') }} MB/s &nbsp; Tex Read: {{ gpu_stats.get('texture_mem_read_mbps', '-') }} MB/s &nbsp; Vertex Read: {{ gpu_stats.get('vertex_mem_read_mbps', '-') }} MB/s</span>
                                     <a class="btn-action cursor-pointer" onclick="screenshot('gpu-counters-card','gpu_counters.png')">PNG</a>
                                 </div>
                             </div>
@@ -713,6 +721,82 @@
                                 <div id="chart-gpu-mem-counters" class="mt-3"></div>
                             </div>
                         </div>
+                        <div class="card gpu-geometry-counters-card mb-3" id="gpu-geometry-counters-card" style="display: none;">
+                            <div class="card-header">
+                                <div class='card-title'>GPU Triangles &amp; LRZ Culling</div>
+                                <div class="card-actions btn-actions">
+                                    <span class="text-muted">Submitted → LRZ killed → rasterized</span>
+                                    <a class="btn-action cursor-pointer" onclick="screenshot('gpu-geometry-counters-card','gpu_geometry_counters.png')">PNG</a>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <div id="chart-gpu-geometry-counters"></div>
+                            </div>
+                        </div>
+                        {% if segment_analysis and segment_analysis.get('tags') %}
+                        <div class="card tag-segments-card mb-3" id="tag-segments-card">
+                            <div class="card-header">
+                                <div class='card-title'>Tag Segments</div>
+                                <div class="card-actions btn-actions">
+                                    <a class="btn-action cursor-pointer" onclick="screenshot('tag-segments-card','tag_segments.png')">PNG</a>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <div class="mb-2">
+                                    {% for tag in segment_analysis.get('tags', []) %}
+                                    <span class="badge bg-blue-lt me-1">{{ tag.label }} @ {% if tag.type == 'range' %}{{ '%.2f'|format(tag.start) }}–{% if tag.open %}…{% else %}{{ '%.2f'|format(tag.end) }}{% endif %}s{% else %}{{ '%.2f'|format(tag.x) }}s{% endif %}</span>
+                                    {% endfor %}
+                                </div>
+                                {% if segment_analysis.get('segments') %}
+                                <div class="table-responsive">
+                                    <table class="table table-sm table-vcenter">
+                                        <thead>
+                                            <tr>
+                                                <th>Segment</th>
+                                                <th>Duration</th>
+                                                {% for column in segment_analysis.get('columns', []) %}
+                                                <th>{{ column.label }}</th>
+                                                {% endfor %}
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% for segment in segment_analysis.get('segments', []) %}
+                                            <tr>
+                                                <td>{{ segment.label }}</td>
+                                                <td>{{ '%.2f'|format(segment.duration) }}s</td>
+                                                {% for column in segment_analysis.get('columns', []) %}
+                                                <td>{{ segment.display.get(column.metric, '-') }}</td>
+                                                {% endfor %}
+                                            </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                {% else %}
+                                <div class="text-muted">At least two tags are needed to build a segment.</div>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% endif %}
+                        {% if agent_analysis %}
+                        <div class="card agent-analysis-card mb-3" id="agent-analysis-card">
+                            <div class="card-header">
+                                <div class='card-title'>AI Performance Analysis</div>
+                                <div class="card-actions btn-actions">
+                                    <span class="text-muted">
+                                        {{ 'DeepSeek' if agent_analysis.get('mode') == 'llm' and not agent_analysis.get('fallback') else 'Local rules' }}
+                                        {% if agent_analysis.get('model') %} &nbsp; Model: {{ agent_analysis.get('model') }}{% endif %}
+                                        {% if agent_analysis.get('segment_label') %} &nbsp; {{ agent_analysis.get('segment_label') }}{% endif %}
+                                        {% if agent_analysis.get('created_at') %} &nbsp; {{ agent_analysis.get('created_at') }}{% endif %}
+                                    </span>
+                                    <a class="btn-action cursor-pointer" onclick="screenshot('agent-analysis-card','agent_analysis.png')">PNG</a>
+                                </div>
+                            </div>
+                            <div class="card-body agent-report">
+                                {{ agent_analysis.get('report_html', '')|safe }}
+                            </div>
+                        </div>
+                        {% endif %}
                         <div class="card unity-stats-card mb-3" id="unity-stats-card" style="display: none;">
                             <div class="card-header">
                                 <div class='card-title'>Unity Engine: Frame / Draw Calls / Batches / GC &amp; Memory</div>
@@ -830,6 +914,82 @@
 <script>
 
     var reportTimeRange = {{ time_range|tojson }};
+    var reportTags = {{ (segment_analysis.get('tags') if segment_analysis else [])|tojson }};
+
+    function reportFormatAverage(value) {
+        if (value === null || value === undefined || !isFinite(value)) return '';
+        var abs = Math.abs(value);
+        if (abs >= 1e9) return (value / 1e9).toFixed(2) + 'B';
+        if (abs >= 1e6) return (value / 1e6).toFixed(2) + 'M';
+        if (abs >= 1e3) return (value / 1e3).toFixed(1) + 'k';
+        if (abs >= 100) return value.toFixed(1);
+        if (abs >= 10) return value.toFixed(2);
+        return value.toFixed(3);
+    }
+
+    function reportSeriesAverage(series, seriesX) {
+        if (!Array.isArray(series)) return null;
+        var total = 0, count = 0;
+        for (var i = 0; i < series.length; i++) {
+            var point = series[i], x = null, y = null;
+            if (Array.isArray(point)) {
+                x = point[0];
+                y = point[1];
+            } else if (point && typeof point === 'object') {
+                x = point.x;
+                y = point.y;
+            } else {
+                y = point;
+                if (Array.isArray(seriesX)) x = seriesX[i];
+            }
+            if (typeof y !== 'number' || !isFinite(y)) continue;
+            total += y;
+            count++;
+        }
+        return count ? total / count : null;
+    }
+
+    function reportLegendFormatter(seriesName, opts) {
+        try {
+            var w = opts && opts.w;
+            var index = opts && typeof opts.seriesIndex === 'number' ? opts.seriesIndex : -1;
+            if (!w || !w.globals || index < 0) return seriesName;
+            var avg = reportSeriesAverage(
+                w.globals.series ? w.globals.series[index] : null,
+                w.globals.seriesX ? w.globals.seriesX[index] : null
+            );
+            if (avg === null) return seriesName;
+            return seriesName + ' · avg ' + reportFormatAverage(avg);
+        } catch (e) {
+            return seriesName;
+        }
+    }
+
+    function reportTagAnnotations() {
+        var xaxis = [];
+        var colors = ['#1e71df', '#f59f00', '#2fb344', '#d63939', '#ae3ec9', '#0ca678', '#495057'];
+        (reportTags || []).forEach(function (tag, index) {
+            var color = colors[index % colors.length];
+            var label = {
+                text: tag.label,
+                style: { background: color, color: '#fff', fontSize: '10px' },
+                offsetY: -2
+            };
+            if (tag.type === 'range' && tag.end > tag.start) {
+                xaxis.push({
+                    x: tag.start, x2: tag.end,
+                    borderColor: color, fillColor: color, opacity: 0.06,
+                    strokeDashArray: 4, label: label
+                });
+            } else {
+                xaxis.push({
+                    x: tag.type === 'range' ? tag.start : tag.x,
+                    borderColor: color, strokeDashArray: 4, label: label
+                });
+            }
+        });
+        return { xaxis: xaxis };
+    }
 
     $(document).ready(function() {
         $('#curYear').text(getCurDate())
@@ -900,6 +1060,11 @@
                     enabled: false
                 },
             },
+            legend: {
+                show: true,
+                showForSingleSeries: true,
+                formatter: reportLegendFormatter
+            },
             dataLabels: {
                 enabled: dataLabels
             },
@@ -920,6 +1085,7 @@
             strokeDashArray: 4,
             },
             xaxis: xaxisOptions,
+            annotations: reportTagAnnotations(),
         };
         return options
     }
@@ -1023,6 +1189,18 @@
             name: 'Shaders Busy (%)',
             data: {{ gpu_stats_charts.get('shaders_busy_pct', []) }}
         }, {
+            name: 'Linear Filtered (%)',
+            data: {{ gpu_stats_charts.get('linear_filtered_pct', []) }}
+        }, {
+            name: 'Nearest Filtered (%)',
+            data: {{ gpu_stats_charts.get('nearest_filtered_pct', []) }}
+        }, {
+            name: 'Time Shading Fragments (%)',
+            data: {{ gpu_stats_charts.get('time_shading_fragments_pct', []) }}
+        }, {
+            name: 'Time Shading Vertices (%)',
+            data: {{ gpu_stats_charts.get('time_shading_vertices_pct', []) }}
+        }, {
             name: 'Shaders Stalled (%)',
             data: {{ gpu_stats_charts.get('shaders_stalled_pct', []) }}
         }, {
@@ -1094,6 +1272,33 @@
             name: 'Avg Bytes/Vertex',
             data: {{ gpu_stats_charts.get('avg_bytes_per_vertex', []) }}
         }];
+
+        var geometryOptions = options('line');
+        geometryOptions.yaxis = [
+            { seriesName: ['Submitted Triangles/s', 'Rasterized Triangles/s', 'LRZ Prims Killed/s'], min: 0, title: { text: 'Triangles / s' } },
+            { seriesName: ['LRZ Pixel Killed (%)'], opposite: true, min: 0, max: 100, title: { text: '%' } }
+        ];
+        var geometryChart = new ApexCharts(
+            document.querySelector("#chart-gpu-geometry-counters"), geometryOptions
+        );
+        geometryChart.render();
+        var geometrySeries = [{
+            name: 'Submitted Triangles/s',
+            data: {{ gpu_stats_charts.get('submitted_prims_per_sec', []) }}
+        }, {
+            name: 'Rasterized Triangles/s',
+            data: {{ gpu_stats_charts.get('rasterized_prims_per_sec', []) }}
+        }, {
+            name: 'LRZ Prims Killed/s',
+            data: {{ gpu_stats_charts.get('lrz_prims_killed_per_sec', []) }}
+        }, {
+            name: 'LRZ Pixel Killed (%)',
+            data: {{ gpu_stats_charts.get('lrz_pixel_killed_pct', []) }}
+        }];
+        var hasGeometry = hasChartData(geometrySeries);
+        $('.gpu-geometry-counters-card').toggle(hasGeometry);
+        if (hasGeometry) geometryChart.updateSeries(geometrySeries);
+        else geometryChart.updateSeries([]);
 
         var hasCounters = hasChartData(countersSeries);
         var hasCache = hasChartData(cacheSeries);

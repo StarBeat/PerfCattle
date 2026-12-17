@@ -33,9 +33,12 @@ The default `--metrics` mode reserves counters for the common GPU general,
 memory, shader, cache and stall metrics (GPU frequency/utilization, bus
 busy, SP/texture/vertex memory read, average bytes per fragment/vertex,
 L1/L2 hit/miss, ALU capacity, wave occupancy, kernel load, load-store,
-shader/texture/vertex fetch stalls).  The helper only considers newer
-Adreno a7xx/a8xx layouts for those counters; older GPUs still get the
-bandwidth fields.
+shader/texture/vertex fetch stalls, linear-filtering percentage).  It also reads TSE/PC primitive
+counters for Pre-clipped Polygons, % Prims Clipped, % Prims Trivially
+Rejected, Average Vertices / Polygon, Average Polygon Area, Reused Vertices
+and Visible Primitive Bins.  The helper only considers newer Adreno
+a7xx/a8xx layouts for those counters; older GPUs still get the bandwidth
+fields.
 
 The helper source is in src/gpu_counters.c and can be rebuilt with:
 

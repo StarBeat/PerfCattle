@@ -1,6 +1,6 @@
 """Tests for Adreno perfcounter helper integration."""
 from perfcattle.collector.gpu_counters import GpuBandwidth
-from perfcattle.collector.gpu_stats import GpuStats
+from perfcattle.collector.gpu_stats import GpuStats, _gpu_counter_unit
 
 
 def test_parse_snapdragon_metrics_json():
@@ -62,3 +62,15 @@ def test_gpu_stats_merges_helper_metrics(monkeypatch):
     assert data["sp_mem_read_mbps"]["value"] == 10.0
     assert data["sp_mem_read_mbps"]["unit"] == "MB/s"
     assert data["gpu_mem_total"]["value"] == 2.0
+
+
+def test_primitive_counter_units():
+    assert _gpu_counter_unit("pre_clipped_polygons_per_sec") == "count/s"
+    assert _gpu_counter_unit("prims_clipped_pct") == "percent"
+    assert _gpu_counter_unit("average_polygon_area") == "pixels/polygon"
+    assert _gpu_counter_unit("gpu_max_freq_mhz") == "MHz"
+    assert _gpu_counter_unit("nearest_filtered_pct") == "percent"
+    assert _gpu_counter_unit("submitted_prims_per_sec") == "count/s"
+    assert _gpu_counter_unit("rasterized_prims_per_sec") == "count/s"
+    assert _gpu_counter_unit("lrz_prims_killed_per_sec") == "count/s"
+    assert _gpu_counter_unit("lrz_pixel_killed_pct") == "percent"

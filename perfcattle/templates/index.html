@@ -144,6 +144,12 @@ PerfCattle - Application Performance Monitoring
             <svg t="1638096947956" class="icon" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="235254" width="200" height="200"><path d="M512 512m-512 0a512 512 0 1 0 1024 0 512 512 0 1 0-1024 0Z" fill="#EE827F" p-id="235255"></path><path d="M512 512m-443.191534 0a443.191534 443.191534 0 1 0 886.383068 0 443.191534 443.191534 0 1 0-886.383068 0Z" fill="#E64537" p-id="235256"></path><path d="M0 512C0 794.638448 229.180952 1023.8194 512 1023.8194V0C229.180952 0 0 229.180952 0 512z" fill="#FEFFFF" opacity=".1" p-id="235257"></path><path d="M477.866667 683.208466H375.647266c-1.083598 0-1.986596-0.902998-1.986596-1.986597V342.597531c0-1.083598 0.902998-1.986596 1.986596-1.986596h102.4c1.083598 0 1.986596 0.902998 1.986596 1.986596v338.443739c-0.1806 1.264198-1.083598 2.167196-2.167195 2.167196zM648.352734 683.208466h-102.4c-1.083598 0-1.986596-0.902998-1.986596-1.986597V342.597531c0-1.083598 0.902998-1.986596 1.986596-1.986596H648.352734c1.083598 0 1.986596 0.902998 1.986596 1.986596v338.443739c0 1.264198-0.902998 2.167196-1.986596 2.167196z" fill="#FFFFFF" p-id="235258"></path></svg>
             {% if lan == 'cn' %} 停止 {% else %} Stop {% endif %}
         </a>
+        <a id="insert-point-tag" onclick="insertPointTag()" class="btn btn-default" style="display: none">
+            {% if lan == 'cn' %} 打点 {% else %} Point Tag {% endif %}
+        </a>
+        <a id="insert-tag" onclick="insertTag()" class="btn btn-default" style="display: none">
+            {% if lan == 'cn' %} 开始标签 {% else %} Start Tag {% endif %}
+        </a>
         </div>
     </div>
 </div>
@@ -585,6 +591,8 @@ PerfCattle - Application Performance Monitoring
     var stop = false; // 任务状态
     var apmRunning = false;
     var apmStartToken = 0;
+    var apmTagCounter = 0;
+    var apmActiveTag = null;
     var latestFps = null;
     var latestFpsAt = 0;
 
@@ -1375,6 +1383,10 @@ PerfCattle - Application Performance Monitoring
         $('#run-duration').prop('disabled', false);
         $('#run-apm').show();
         $('#stop-apm').hide();
+        $('#insert-point-tag').hide();
+        $('#insert-tag').hide();
+        apmTagCounter = 0;
+        apmActiveTag = null;
     }
 
     function initializeAPM(done){
@@ -4544,6 +4556,121 @@ PerfCattle - Application Performance Monitoring
         });
     }
 
+    function updateInsertTagButton(){
+        var button = $('#insert-tag');
+        if(apmActiveTag){
+            button.text(uiText('结束标签', 'End Tag'));
+            button.attr('title', apmActiveTag.label || '');
+        }else{
+            button.text(uiText('开始标签', 'Start Tag'));
+            button.removeAttr('title');
+        }
+    }
+
+    function insertPointTag(){
+        if(!apmRunning){
+            SwalFire('warning', uiText('未在采集中', 'Capture is not running'), '', 1500);
+            return;
+        }
+        var next = apmTagCounter + 1;
+        var fallback = (lan == 'cn' ? '标签 ' : 'Tag ') + next;
+        var label = prompt(uiText('标签名称', 'Tag label'), fallback);
+        if(label === null){
+            return;
+        }
+        label = (label || '').trim() || fallback;
+        $.ajax({
+            url: "/apm/tag",
+            type: "POST",
+            async: true,
+            cache: false,
+            data: {
+                action: 'point',
+                label: label,
+                platform: platform
+            },
+            success: function(data){
+                if(data['status'] == 1){
+                    apmTagCounter = next;
+                    SwalFire('success', uiText('已插入标签', 'Tag inserted'), data['tag']['label'] || label, 900);
+                }else{
+                    SwalFire('error', uiText('插入标签失败', 'Insert tag failed'), data['msg'] || '', 2000);
+                }
+            },
+            error: function(error){
+                SwalServerError(error);
+            }
+        });
+    }
+
+    function insertTag(){
+        if(!apmRunning){
+            SwalFire('warning', uiText('未在采集中', 'Capture is not running'), '', 1500);
+            return;
+        }
+        if(apmActiveTag){
+            $.ajax({
+                url: "/apm/tag",
+                type: "POST",
+                async: true,
+                cache: false,
+                data: {
+                    action: 'end',
+                    tag_id: apmActiveTag.tag_id,
+                    platform: platform
+                },
+                success: function(data){
+                    if(data['status'] == 1){
+                        var label = data['tag']['label'] || apmActiveTag.label;
+                        apmActiveTag = null;
+                        updateInsertTagButton();
+                        SwalFire('success', uiText('已结束标签', 'Tag ended'), label, 900);
+                    }else{
+                        SwalFire('error', uiText('结束标签失败', 'End tag failed'), data['msg'] || '', 2000);
+                    }
+                },
+                error: function(error){
+                    SwalServerError(error);
+                }
+            });
+            return;
+        }
+        var next = apmTagCounter + 1;
+        var fallback = (lan == 'cn' ? '标签 ' : 'Tag ') + next;
+        var label = prompt(uiText('标签名称', 'Tag label'), fallback);
+        if(label === null){
+            return;
+        }
+        label = (label || '').trim() || fallback;
+        $.ajax({
+            url: "/apm/tag",
+            type: "POST",
+            async: true,
+            cache: false,
+            data: {
+                action: 'start',
+                label: label,
+                platform: platform
+            },
+            success: function(data){
+                if(data['status'] == 1){
+                    apmActiveTag = {
+                        tag_id: data['tag']['tag_id'],
+                        label: data['tag']['label'] || label
+                    };
+                    apmTagCounter = next;
+                    updateInsertTagButton();
+                    SwalFire('success', uiText('已开始标签', 'Tag started'), apmActiveTag.label, 900);
+                }else{
+                    SwalFire('error', uiText('开始标签失败', 'Start tag failed'), data['msg'] || '', 2000);
+                }
+            },
+            error: function(error){
+                SwalServerError(error);
+            }
+        });
+    }
+
     function stopTask(){
         var wasRunning = apmRunning;
         apmStartToken += 1;
@@ -4556,6 +4683,9 @@ PerfCattle - Application Performance Monitoring
         var thermal_switch = $('#thermal_checkbox').is(':checked')
         $('#run-apm').show();
         $('#stop-apm').hide();
+        $('#insert-point-tag').hide();
+        $('#insert-tag').hide();
+        apmActiveTag = null;
         if(platform == 'iOS') $('#run-apm').hide();
         clearMetricTimers();
         var process = '';
@@ -4705,6 +4835,11 @@ PerfCattle - Application Performance Monitoring
                     startUnityCapture(device,pkgname);
                     collectDisk(device)
                     startApmDurationTimer();
+                    $('#insert-point-tag').show();
+                    $('#insert-tag').show();
+                    apmTagCounter = 0;
+                    apmActiveTag = null;
+                    updateInsertTagButton();
                 };
                 if(platform == 'Android' && $('#record-switch').is(':checked')){
                     record(startCollecting);

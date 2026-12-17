@@ -18,7 +18,9 @@ class FakeGpuStats:
 def make_client():
     app = Flask(__name__)
     app.register_blueprint(apm_api)
-    return app.test_client()
+    # Keep the Flask app alive for the returned test client. Flask 2.2 holds
+    # a weak reference through the request context.
+    return app, app.test_client()
 
 
 def structured_samples():
@@ -44,7 +46,8 @@ def test_gpu_stats_endpoint_returns_plottable_numbers():
     ), patch(
         "perfcattle.view.apm_api.f.add_json_log"
     ) as add_log:
-        response = make_client().get(
+        _app, client = make_client()
+        response = client.get(
             "/apm/gpu/stats",
             query_string={
                 "platform": "Android",
@@ -75,7 +78,8 @@ def test_gpu_stats_endpoint_keeps_structured_samples_in_the_log():
     ), patch(
         "perfcattle.view.apm_api.f.add_json_log"
     ) as add_log:
-        make_client().get(
+        _app, client = make_client()
+        client.get(
             "/apm/gpu/stats",
             query_string={
                 "platform": "Android",

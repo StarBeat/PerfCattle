@@ -200,7 +200,20 @@ class HtmlExporter:
         thermal_gpu_avg = summary.get("thermal_gpu_avg") or self._thermal_average_text(
             thermal_charts, "GPU"
         )
-        with open(html_path, "w+") as fout:
+        agent_analysis = summary.get("agent_analysis")
+        if agent_analysis is None:
+            from perfcattle.agent.service import load_cached_analysis
+
+            agent_analysis = load_cached_analysis(scene)
+        segment_analysis = summary.get("segment_analysis")
+        if segment_analysis is None:
+            from perfcattle.agent.segments import load_segment_analysis
+
+            segment_analysis = load_segment_analysis(
+                scene,
+                target_fps=agent_analysis.get("target_fps") if agent_analysis else None,
+            )
+        with open(html_path, "w+", encoding="utf-8") as fout:
             html_content = template.render(
                 scene=scene,
                 devices=summary["devices"],
@@ -213,6 +226,7 @@ class HtmlExporter:
                 mem_peak=mem_peak,
                 mem_swap=summary["mem_swap"],
                 fps=summary["fps"],
+                fps_low1=summary.get("fpsLow1", 0),
                 frame_stability=frame_stability,
                 jank=summary["jank"],
                 level=summary["level"],
@@ -248,6 +262,8 @@ class HtmlExporter:
                     "time_range", {"min": 0.0, "max": 0.0}
                 ),
                 summary_flags=summary_flags,
+                agent_analysis=agent_analysis,
+                segment_analysis=segment_analysis,
             )
 
             fout.write(html_content)
@@ -285,7 +301,20 @@ class HtmlExporter:
         frame_stability = summary.get(
             "frame_stability"
         ) or self._frame_stability_index(fps_points)
-        with open(html_path, "w+") as fout:
+        agent_analysis = summary.get("agent_analysis")
+        if agent_analysis is None:
+            from perfcattle.agent.service import load_cached_analysis
+
+            agent_analysis = load_cached_analysis(scene)
+        segment_analysis = summary.get("segment_analysis")
+        if segment_analysis is None:
+            from perfcattle.agent.segments import load_segment_analysis
+
+            segment_analysis = load_segment_analysis(
+                scene,
+                target_fps=agent_analysis.get("target_fps") if agent_analysis else None,
+            )
+        with open(html_path, "w+", encoding="utf-8") as fout:
             html_content = template.render(
                 scene=scene,
                 devices=summary["devices"],
@@ -302,6 +331,7 @@ class HtmlExporter:
                 network_process=summary.get("network_process", ""),
                 network_process_start=summary.get("network_process_start", ""),
                 fps=summary["fps"],
+                fps_low1=summary.get("fpsLow1", 0),
                 frame_stability=frame_stability,
                 tem=summary["tem"],
                 current=summary["current"],
@@ -316,6 +346,8 @@ class HtmlExporter:
                 fps_charts=summary["fps_charts"],
                 gpu_charts=summary["gpu_charts"],
                 summary_flags=summary_flags,
+                agent_analysis=agent_analysis,
+                segment_analysis=segment_analysis,
             )
             fout.write(html_content)
         return html_path
