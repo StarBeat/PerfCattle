@@ -7,10 +7,12 @@
 ``unity/frame_counters.json``，报告再用它做峰值 / 1% low / 卡顿帧统计。
 
 缓存按 raw 的 (size, mtime) 校验，内容不变就直接复用，不会每次打开报告
-都重新解析；解析只在后台线程进行，失败或中断都不会影响报告打开。
+都重新解析；解析只在后台进程进行，失败或中断都不会影响报告打开。
 """
 import json
 import os
+import subprocess
+import sys
 import threading
 import time
 
@@ -300,9 +302,41 @@ def _signature(raw_path):
 
 def _build_worker(key, raw_path, cache_path, meta_path, signature):
     try:
-        payload = build_payload(raw_path, meta_path)
-        if write_cache(payload, cache_path) is None:
-            raise RuntimeError("cannot write frame counter cache")
+        project_root = os.path.dirname(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        )
+        worker = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)),
+            "frame_counters_worker.py",
+        )
+        env = os.environ.copy()
+        pythonpath = env.get("PYTHONPATH")
+        env["PYTHONPATH"] = (
+            project_root + (os.pathsep + pythonpath if pythonpath else "")
+        )
+        # CPU-bound parse in its own process: a Python thread would hold the
+        # GIL and make the web server (tags, charts, polling) crawl until the
+        # multi-GB profiler.raw finishes.
+        result = subprocess.run(
+            [
+                sys.executable,
+                worker,
+                raw_path,
+                meta_path,
+                cache_path,
+            ],
+            cwd=project_root,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            detail = (result.stderr or result.stdout or "").strip()
+            raise RuntimeError(
+                "frame counter worker failed ({}): {}".format(
+                    result.returncode, detail[:500]
+                )
+            )
         with _build_lock:
             _build_state[key] = {"state": "ready", "since": time.time()}
     except Exception as e:  # never break the report page

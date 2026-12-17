@@ -8,6 +8,7 @@ import pytest
 
 from perfcattle.report.log_io import LogIO
 from perfcattle.unity import frame_counters as fc
+from perfcattle.unity import frame_counters_worker
 from tests.test_unity_raw_reader import (
     GLOBAL,
     MAIN_ID,
@@ -269,3 +270,15 @@ def test_missing_raw_reports_missing_state(tmp_path):
     payload, state = fc.ensure(str(scene))
     assert payload is None
     assert state == "missing"
+
+
+def test_worker_builds_cache_out_of_process(tmp_path):
+    raw = tmp_path / "profiler.raw"
+    raw.write_bytes(build_frames([10.0, 12.0, 11.0, 30.0, 13.0]))
+    meta = tmp_path / "meta.json"
+    meta.write_text("{}", encoding="utf-8")
+    cache = tmp_path / "frame_counters.json"
+
+    assert frame_counters_worker.main([str(raw), str(meta), str(cache)]) == 0
+    payload = json.loads(cache.read_text(encoding="utf-8"))
+    assert payload["frames"] == [1, 2, 3, 4, 5]

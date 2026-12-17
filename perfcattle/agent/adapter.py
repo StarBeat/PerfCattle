@@ -206,6 +206,19 @@ class PerfCattleAdapter:
         self.log_io = log_io or LogIO()
         self._start: float | None = None
         self._end: float | None = None
+        self._json_cache: dict[tuple[str, str], tuple[dict, dict]] = {}
+        self._points_cache: dict[tuple[str, str], list] = {}
+
+    def _read_json_lines(self, scene: str, filename: str):
+        """Read a JSON-lines log once per adapter (segment analysis calls
+        build() repeatedly for the same scene; re-parsing the multi-MB
+        gpu_stats/unity_stats logs for every segment is needlessly slow)."""
+        key = (scene, filename)
+        cached = self._json_cache.get(key)
+        if cached is None:
+            cached = self.log_io.read_json_lines(scene, filename)
+            self._json_cache[key] = cached
+        return cached
 
     def _in_range(self, x: float) -> bool:
         if self._start is not None and x < self._start:
@@ -215,11 +228,15 @@ class PerfCattleAdapter:
         return True
 
     def _read_normal_log(self, scene: str, filename: str) -> list[float]:
-        try:
-            points, _ = self.log_io.readLog(scene, filename)
-        except Exception as exc:  # missing/corrupt logs are normal for older captures
-            logger.debug("agent adapter: cannot read %s/%s: %s", scene, filename, exc)
-            return []
+        cache_key = (scene, filename)
+        points = self._points_cache.get(cache_key)
+        if points is None:
+            try:
+                points, _ = self.log_io.readLog(scene, filename)
+            except Exception as exc:  # missing/corrupt logs are normal for older captures
+                logger.debug("agent adapter: cannot read %s/%s: %s", scene, filename, exc)
+                return []
+            self._points_cache[cache_key] = points
         return [
             float(point["y"])
             for point in points
@@ -245,7 +262,7 @@ class PerfCattleAdapter:
 
     def _add_gpu_stats(self, scene: str, metrics, used_files: set[str]):
         try:
-            charts, values_by_key = self.log_io.read_json_lines(scene, "gpu_stats.log")
+            charts, values_by_key = self._read_json_lines(scene, "gpu_stats.log")
         except Exception as exc:
             logger.debug("agent adapter: cannot read %s/gpu_stats.log: %s", scene, exc)
             return
@@ -270,7 +287,7 @@ class PerfCattleAdapter:
 
     def _add_unity_stats(self, scene: str, metrics, used_files: set[str]):
         try:
-            charts, values_by_key = self.log_io.read_json_lines(scene, "unity_stats.log")
+            charts, values_by_key = self._read_json_lines(scene, "unity_stats.log")
         except Exception as exc:
             logger.debug("agent adapter: cannot read %s/unity_stats.log: %s", scene, exc)
             return
