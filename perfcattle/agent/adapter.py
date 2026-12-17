@@ -152,6 +152,12 @@ GPU_STATS_SPECS: dict[str, MetricSpec] = {
     "submitted_prims_per_sec": MetricSpec(
         "Submitted Triangles / Second", "GPU Primitive Processing", "triangles/s"
     ),
+    "bv_prims_per_sec": MetricSpec(
+        "Binning Pass Triangles / Second", "GPU Primitive Processing", "triangles/s"
+    ),
+    "render_pass_prims_per_sec": MetricSpec(
+        "Render Pass Triangles / Second", "GPU Primitive Processing", "triangles/s"
+    ),
     "rasterized_prims_per_sec": MetricSpec(
         "Rasterized Triangles / Second", "GPU Primitive Processing", "triangles/s"
     ),

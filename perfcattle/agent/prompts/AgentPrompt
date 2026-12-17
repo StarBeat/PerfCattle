@@ -162,6 +162,8 @@
 
 当提供三角形统计时，结合 `Submitted Triangles / Second`、`Rasterized Triangles / Second` 与 `LRZ Primitives Killed / Second` 分析几何漏斗：
 
+注意口径：`Submitted` 是 BR（rendering）管线 TSE 输入的图元速率，位于任意硬件裁剪之前；它不等同于 API 层提交量（Unity triangles / draw call 索引数），跨 bin 重复与 VS 阶段退化图元丢弃都会造成差异。`Binning Pass Triangles / Second` 是 BV 管线的诊断值，部分机型无效（数值异常小），不能与 Submitted 直接比较。与 Unity triangles 对比时，只做方向性判断（差距过大说明提交剔除/退化图元比例高），不要当作精确比例。
+
 - Rasterized 明显低于 Submitted 且 LRZ Killed 高，说明 LRZ 剔除了大量三角形；如果同时 FPS 达标，通常是好事（occlusion culling 生效），不要误判为几何瓶颈。
 - Submitted 很高但 Rasterized 与 Submitted 都远超场景可见需求时，优先检查重复提交与 LOD。
 - 两个计数同量级且都很高时，说明剔除效果差，几何负载真实偏重。

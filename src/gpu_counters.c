@@ -108,6 +108,7 @@ struct kgsl_perfcounter_read {
 #define GRP_BV_PC 45
 #define GRP_BV_TP 48
 #define GRP_BV_SP 49
+#define GRP_BV_TSE 51 /* 0x33 */
 
 #define MAX_COUNTERS 64
 #define MAX_GROUPS 0x37 /* KGSL_PERFCOUNTER_GROUP_MAX */
@@ -239,6 +240,7 @@ enum counter_id {
 	C_TSE_TRIVAL_REJ_PRIM,
 	C_TSE_CLIPPED_PRIM,
 	C_TSE_OUTPUT_VISIBLE_PRIM,
+	C_BV_TSE_INPUT_PRIM,
 	C_LRZ_TOTAL_PIXEL,
 	C_LRZ_VISIBLE_PIXEL,
 	C_LRZ_PRIM_KILLED,
@@ -302,6 +304,7 @@ static const struct counter_spec a7xx_specs[C_COUNT] = {
 	[C_TSE_TRIVAL_REJ_PRIM] = { GRP_TSE, 8 },
 	[C_TSE_CLIPPED_PRIM] = { GRP_TSE, 9 },
 	[C_TSE_OUTPUT_VISIBLE_PRIM] = { GRP_TSE, 14 },
+	[C_BV_TSE_INPUT_PRIM] = { GRP_BV_TSE, 7 },
 	[C_LRZ_TOTAL_PIXEL] = { GRP_LRZ, 17 },
 	[C_LRZ_VISIBLE_PIXEL] = { GRP_LRZ, 18 },
 	[C_LRZ_PRIM_KILLED] = { GRP_LRZ, 12 },
@@ -359,6 +362,7 @@ static const struct counter_spec a8xx_specs[C_COUNT] = {
 	[C_TSE_TRIVAL_REJ_PRIM] = { GRP_TSE, 9 },
 	[C_TSE_CLIPPED_PRIM] = { GRP_TSE, 10 },
 	[C_TSE_OUTPUT_VISIBLE_PRIM] = { GRP_TSE, 15 },
+	[C_BV_TSE_INPUT_PRIM] = { GRP_BV_TSE, 7 },
 	[C_LRZ_TOTAL_PIXEL] = { GRP_LRZ, 18 },
 	[C_LRZ_VISIBLE_PIXEL] = { GRP_LRZ, 19 },
 	[C_LRZ_PRIM_KILLED] = { GRP_LRZ, 13 },
@@ -989,6 +993,8 @@ struct metrics_result {
 	bool has_reused_vertices; double reused_vertices_per_sec;
 	bool has_visible_prim_bins; double visible_prim_bins_per_sec;
 	bool has_submitted_prims; double submitted_prims_per_sec;
+	bool has_bv_prims; double bv_prims_per_sec;
+	bool has_render_pass_prims; double render_pass_prims_per_sec;
 	bool has_rasterized_prims; double rasterized_prims_per_sec;
 	bool has_lrz_prims_killed; double lrz_prims_killed_per_sec;
 	bool has_lrz_pixel_killed_pct; double lrz_pixel_killed_pct;
@@ -1256,14 +1262,45 @@ static void compute_metrics(const struct gpu_info *info,
 	}
 	/*
 	 * Geometry funnel: TSE input prims are what the app submitted
-	 * (Snapdragon Profiler's "Submitted" primitive count); prims that
-	 * survive LRZ rejection reach the rasterizer.  LRZ counters quantify
-	 * how many prims/pixels the low-resolution Z pass removed before
-	 * rasterization.
+	 * (Snapdragon Profiler's "Submitted" primitive count).  Adreno is a
+	 * binning GPU: the BV (binning) pipe sees every primitive once, and the
+	 * BR (rendering) pipe re-processes primitives per covered bin, so the
+	 * BV counter would be the closest match to the API-level submission
+	 * count.  However some a8xx devices report bogus/near-zero BV_TSE
+	 * deltas even under load, so the BV value is only trusted when it is
+	 * sane; otherwise fall back to the BR counter.  Prims that survive
+	 * LRZ rejection reach the rasterizer.
 	 */
-	if (have(&c[C_TSE_INPUT_PRIM])) {
-		m->submitted_prims_per_sec = (double)d[C_TSE_INPUT_PRIM] / elapsed;
-		m->has_submitted_prims = true;
+	{
+		double br = 0.0;
+		bool have_br = have(&c[C_TSE_INPUT_PRIM]);
+		if (have_br)
+			br = (double)d[C_TSE_INPUT_PRIM];
+		double bv = 0.0;
+		bool bv_sane = false;
+		if (have(&c[C_BV_TSE_INPUT_PRIM])) {
+			bv = (double)d[C_BV_TSE_INPUT_PRIM];
+			m->bv_prims_per_sec = bv / elapsed;
+			m->has_bv_prims = true;
+			/*
+			 * Binning processes at least every primitive the
+			 * rendering pass sees (multi-bin primitives repeat),
+			 * so a sane BV rate is >= BR.  Tiny or inverted BV
+			 * deltas mean the device does not implement this
+			 * counter usefully.
+			 */
+			bv_sane = bv > br && br > 0.0;
+		}
+		if (have_br) {
+			m->submitted_prims_per_sec =
+				(bv_sane ? bv : br) / elapsed;
+			m->has_submitted_prims = true;
+		}
+		if (have(&c[C_TSE_INPUT_PRIM])) {
+			m->render_pass_prims_per_sec =
+				(double)d[C_TSE_INPUT_PRIM] / elapsed;
+			m->has_render_pass_prims = true;
+		}
 	}
 	if (have(&c[C_LRZ_VISIBLE_PRIM])) {
 		m->rasterized_prims_per_sec = (double)d[C_LRZ_VISIBLE_PRIM] / elapsed;
@@ -1407,6 +1444,11 @@ static void print_metrics_json(const struct metrics_result *m)
 	if (m->has_submitted_prims)
 		json_add_double(&first, "submitted_prims_per_sec",
 				m->submitted_prims_per_sec);
+	if (m->has_bv_prims)
+		json_add_double(&first, "bv_prims_per_sec", m->bv_prims_per_sec);
+	if (m->has_render_pass_prims)
+		json_add_double(&first, "render_pass_prims_per_sec",
+				m->render_pass_prims_per_sec);
 	if (m->has_rasterized_prims)
 		json_add_double(&first, "rasterized_prims_per_sec",
 				m->rasterized_prims_per_sec);

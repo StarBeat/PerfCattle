@@ -62,6 +62,8 @@ def _gpu_counter_unit(key):
         "reused_vertices_per_sec",
         "visible_primitive_bins_per_sec",
         "submitted_prims_per_sec",
+        "bv_prims_per_sec",
+        "render_pass_prims_per_sec",
         "rasterized_prims_per_sec",
         "lrz_prims_killed_per_sec",
     ):
